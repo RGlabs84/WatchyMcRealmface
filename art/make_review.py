@@ -18,10 +18,33 @@ NAMES = {  # subject: (name, what it is for)
     "c-readme-banner": ("README banner", "the top of the GitHub page"),
     "d-window-backdrop": ("Window backdrop", "behind the widget, under the cards (kept dark so the text stays readable)"),
 }
-TITLE = "Watchy McRealmface: art batch 1"
-LEDE = ("The art for Watchy McRealmface and its server mod RebootyMcRealmface, drawn on the RTX 4070 (FLUX klein). "
-        "Three takes each. For every take choose <b>Pick</b>, <b>Reject</b> or <b>Change</b>, and say what to change. "
-        "Only picked takes are committed to the repository and go into the app.")
+CARRIED = {  # batch: [(from batch, subject, [seeds], name)]: earlier takes shown again because no verdict was saved for them
+    "batch2": [("batch1", "a-app-icon", [23, 37], "Batch 1 app icon, again"), ("batch1", "b-mod-icon", [23, 37], "Batch 1 mod icon, again"),
+               ("batch1", "c-readme-banner", [11, 23], "Batch 1 README banner, again"), ("batch1", "d-window-backdrop", [11, 37], "Batch 1 backdrop, again")],
+}
+CARRIED_NOTE = "No verdict was saved for these on the batch 1 page (it may have been stale), so they are asked again here."
+
+BATCHES = {  # batch: (title, lede, {subject: (name, what it is for, quoting the owner's note it answers)})
+    "batch1": ("Watchy McRealmface: art batch 1",
+               "The art for Watchy McRealmface and its server mod RebootyMcRealmface, drawn on the RTX 4070 (FLUX klein). "
+               "Three takes each. For every take choose <b>Pick</b>, <b>Reject</b> or <b>Change</b>, and say what to change. "
+               "Only picked takes are committed to the repository and go into the app.", {}),
+    "batch2": ("Watchy McRealmface: art batch 2 (redo)",
+               "The redo of batch 1, from your notes, drawn on the RTX 4070 (FLUX klein). Three takes each. The backdrops are a "
+               "<b>pack</b>: pick every one you want offered in the app (batch 1's s23 is already in it), and the app gets a "
+               "backdrop chooser. For every take choose <b>Pick</b>, <b>Reject</b> or <b>Change</b>.",
+               {
+                   "a-app-icon": ("App and tray icon", "Your note on batch 1: “something along the lines of NoodlesMcdoodles”. Read as a goofy cartoon doodle Viking. Seen before publishing: the white corners would be cut away to the circle for the icon."),
+                   "b-mod-icon": ("Mod store icon", "Your note: “play on a literal Ram(baaaaa) and a shield, some kind of status element”. A ram behind a shield whose face is a memory gauge. Seen before publishing: all three drew two rams, not one."),
+                   "c-readme-banner": ("README banner", "Your note on s37: “proportioning, and loose the rainbow”. True proportions, a clifftop instead of the bridge. Seen before publishing: the horn reads more like a bow in all three."),
+                   "d01-longship": ("Backdrop pack: longship", "For the pack, with batch 1's s23 (your note: “this plus 6 other nordic/viking choices”). Seen before publishing: some backdrops have a fake window bar with coloured dots drawn at the very top; that strip would be cropped off."),
+                   "d02-mead-hall": ("Backdrop pack: mead hall", "For the pack."),
+                   "d03-runestones": ("Backdrop pack: runestones", "For the pack."),
+                   "d04-world-tree": ("Backdrop pack: world tree", "For the pack."),
+                   "d05-mountain-forge": ("Backdrop pack: mountain forge", "For the pack."),
+                   "d06-valhalla": ("Backdrop pack: Valhalla", "For the pack."),
+               }),
+}
 
 
 def main(batch):
@@ -37,7 +60,19 @@ def main(batch):
               "$p=New-Object System.Drawing.Imaging.EncoderParameters 1; $p.Param[0]=New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality,[long]88);")
         ps += "".join(f"$i=[System.Drawing.Image]::FromFile('{a}'); $i.Save('{b}',$c,$p); $i.Dispose();" for a, b in todo)
         subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True)
-    groups = [[r["subject"], *NAMES.get(r["subject"], (r["subject"], "")), f"{r['width']}/{r['height']}", "icon" in r["subject"]] for r in rows]
+    TITLE, LEDE, names = BATCHES[batch]
+    names = names or NAMES
+    groups = [[r["subject"], *names.get(r["subject"], (r["subject"], "")), f"{r['width']}/{r['height']}", "icon" in r["subject"], list(SEEDS)] for r in rows]
+    carried = []
+    for frm, subj, seeds, title in CARRIED.get(batch, []):
+        fsrc = os.path.join(HERE, "concepts", frm, "out")
+        frows = {r["subject"]: r for r in csv.DictReader(open(os.path.join(HERE, "concepts", frm, "prompts.tsv"), encoding="utf-8"), delimiter="	")}
+        r = frows[subj]
+        key = f"{frm[-1]}-{subj}"   # e.g. "1-a-app-icon": its own db docs, apart from this batch's
+        groups.append([key, title, CARRIED_NOTE, f"{r['width']}/{r['height']}", "icon" in subj, seeds])
+        for sd in seeds:
+            carried.append((os.path.join(fsrc, f"{subj}-s{sd}.png"), os.path.join(img, f"{key}-s{sd}.jpg"), os.path.join(fsrc, f"{subj}-s{sd}.json"), f"{key}-s{sd}"))
+        rows.append({"subject": key, "prompt": r["prompt"], "width": r["width"], "height": r["height"]})
     prompts = {r["subject"]: r["prompt"] for r in rows}
     facts = {}
     for f in pngs:
@@ -46,7 +81,20 @@ def main(batch):
             facts[f[:-4]] = f"{m.get('width')}x{m.get('height')}, {m.get('seconds')} s, {m.get('date', '2026-12-08')}"
         except (OSError, ValueError):
             facts[f[:-4]] = ""
-    total = len(groups) * len(SEEDS)
+    # the carried takes: converted the same way, under their own keys, with their own facts
+    conv = [(a2, b2) for a2, b2, _, _ in carried if not os.path.exists(b2) or os.path.getmtime(b2) < os.path.getmtime(a2)]
+    if conv:
+        ps = ("Add-Type -AssemblyName System.Drawing; $c=[System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders()|?{$_.MimeType -eq 'image/jpeg'};"
+              "$p=New-Object System.Drawing.Imaging.EncoderParameters 1; $p.Param[0]=New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality,[long]88);")
+        ps += "".join(f"$i=[System.Drawing.Image]::FromFile('{a2}'); $i.Save('{b2}',$c,$p); $i.Dispose();" for a2, b2 in conv)
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True)
+    for _, _, meta, key in carried:
+        try:
+            m = json.load(open(meta, encoding="utf-8"))
+            facts[key] = f"{m.get('width')}x{m.get('height')}, {m.get('seconds')} s, {m.get('date', '2026-12-08')} (batch 1)"
+        except (OSError, ValueError):
+            facts[key] = "batch 1"
+    total = sum(len(g[5]) for g in groups)
     s = open(TEMPLATE, encoding="utf-8").read()
     s = s.replace("<title>Ninefall concept batch 1</title>", f"<title>{TITLE}</title><meta name=\"claude:search\" content=\"An art review board: rows of painted app icons, a banner and a backdrop for a Norse-themed Windows widget, three takes per subject, each with Pick, Reject and Change buttons and a note box.\">")
     s = s.replace("<h1>Ninefall: concept batch 1</h1>", f"<h1>{TITLE}</h1>")
@@ -57,7 +105,8 @@ def main(batch):
     s = s.replace("Still being made on the MI25s", "Still being drawn")
     s = s.replace("Gate 0 of the Ninefall art pipeline (docs/CONCEPT-PIPELINE.md). Generated pictures; prompts shown under each realm.",
                   "Review page on the Ninefall model. Generated pictures; the prompt is under each subject.")
-    s = s.replace("REALMS.map(([k,name,slot],ri)=>", "REALMS.map(([k,name,slot,ratio,icon],ri)=>")
+    s = s.replace("REALMS.map(([k,name,slot],ri)=>", "REALMS.map(([k,name,slot,ratio,icon,seeds],ri)=>")
+    s = s.replace("${SEEDS.map((s,i)=>{const id=", "${(seeds||SEEDS).map((s,i)=>{const id=", 1)
     # whole pictures, each at its own shape
     s = s.replace(".plate img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000;cursor:zoom-in}",
                   ".plate img{display:block;width:100%;object-fit:contain;background:#000;cursor:zoom-in}"

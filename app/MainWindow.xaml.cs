@@ -46,6 +46,7 @@ public partial class MainWindow : Window
         _demo = demo;
         InitializeComponent();
         TitleText.Text = "Watchy McRealmface";   // mixed case on purpose: capitals would lose the "Mc"
+        ApplyBackdrop();
         if (quiet) return;   // the snapshot: no tray, no feed, never shown
 
         Topmost = _set.Topmost;
@@ -428,6 +429,43 @@ public partial class MainWindow : Window
         Application.Current.Shutdown();
     }
 
+    // ---- the backdrop pack (the owner's picks, art batches 1 and 2) -------------------------------------------------
+
+    internal static readonly (string key, string name)[] Backdrops =
+    {
+        ("aurora-fjord", "Aurora fjord"), ("longship", "Longship"), ("mead-hall", "Mead hall"), ("runestones", "Runestones"),
+        ("world-tree", "World tree"), ("mountain-forge", "Mountain forge"), ("valhalla", "Valhalla"), ("none", "None (plain night)"),
+    };
+
+    void ApplyBackdrop()
+    {
+        var src = _set.Backdrop == "none" ? null : LoadImage($"assets.backdrop-{_set.Backdrop}.jpg", 760);
+        // a brush, not an Image: it fills the whole window however tall the cards make it, anchored at the top (the sky)
+        Backdrop.Fill = src == null ? null : new ImageBrush(src) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Top };
+        Aurora1.Visibility = Aurora2.Visibility = src == null ? Visibility.Visible : Visibility.Collapsed;   // the drawn glow only on plain night
+    }
+
+    void ChooseBackdrop(string key)
+    {
+        _set.Backdrop = key;
+        _set.Save();
+        ApplyBackdrop();
+    }
+
+    static BitmapImage? LoadImage(string resource, int width)
+    {
+        using var s = typeof(MainWindow).Assembly.GetManifestResourceStream(resource);
+        if (s == null) return null;
+        var b = new BitmapImage();
+        b.BeginInit();
+        b.CacheOption = BitmapCacheOption.OnLoad;   // read now, so the stream can close
+        b.DecodePixelWidth = width;
+        b.StreamSource = s;
+        b.EndInit();
+        b.Freeze();
+        return b;
+    }
+
     // ---- the menu (right-click the widget or the tray icon) ------------------------------------------------------
 
     static bool Autostart
@@ -490,11 +528,23 @@ public partial class MainWindow : Window
         var top = Item("Always on top", ToggleTopmost);
         var auto = Item("Start with Windows (in the tray)", () => Autostart = !Autostart);
         var notify = Item("Restart notifications", ToggleNotify);
+        var backdrop = new MenuItem { Header = "Backdrop" };
+        foreach (var (key, name) in Backdrops)
+        {
+            var b = new MenuItem { Header = name, Tag = key };
+            b.Click += (_, _) => ChooseBackdrop(key);
+            backdrop.Items.Add(b);
+        }
+        menu.Items.Add(backdrop);
         Item("Reconnect now", Reconnect);
         Item("Open the settings file", OpenSettings);
         menu.Items.Add(new Separator());
         Item("Exit", Leave);
-        menu.Opened += (_, _) => { top.IsChecked = Topmost; auto.IsChecked = Autostart; notify.IsChecked = _set.Notify; };
+        menu.Opened += (_, _) =>
+        {
+            top.IsChecked = Topmost; auto.IsChecked = Autostart; notify.IsChecked = _set.Notify;
+            foreach (MenuItem b in backdrop.Items) b.IsChecked = b.Tag as string == _set.Backdrop;
+        };
         return menu;
     }
 
@@ -508,28 +558,40 @@ public partial class MainWindow : Window
         menu.Items.Add(top);
         menu.Items.Add(auto);
         menu.Items.Add(notify);
+        var pack = new WF.ToolStripMenuItem("Backdrop");
+        foreach (var (key, name) in Backdrops) pack.DropDownItems.Add(new WF.ToolStripMenuItem(name, null, (_, _) => ChooseBackdrop(key)) { Tag = key });
+        menu.Items.Add(pack);
         menu.Items.Add("Reconnect now", null, (_, _) => Reconnect());
         menu.Items.Add("Open the settings file", null, (_, _) => OpenSettings());
         menu.Items.Add(new WF.ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => Leave());
-        menu.Opening += (_, _) => { top.Checked = Topmost; auto.Checked = Autostart; notify.Checked = _set.Notify; };
+        menu.Opening += (_, _) =>
+        {
+            top.Checked = Topmost; auto.Checked = Autostart; notify.Checked = _set.Notify;
+            foreach (WF.ToolStripMenuItem b in pack.DropDownItems) b.Checked = b.Tag as string == _set.Backdrop;
+        };
         _tray = new WF.NotifyIcon { ContextMenuStrip = menu, Visible = true };
         _tray.BalloonTipClicked += (_, _) => { Show(); Activate(); };
         _tray.MouseClick += (_, e) => { if (e.Button == WF.MouseButtons.Left) ToggleShown(); };
         SetTray("ash", "Watchy McRealmface: listening");
     }
 
-    // the tray icon is the warding rune, coloured by the worst news: gold all well, ember a restart due, blood a fallen
-    // hall, ash no word. It is redrawn only when that changes.
+    // The tray icon is the owner's picked app icon with a dot for the worst news: green all well, ember a restart due,
+    // red a fallen hall, grey no word. It is redrawn only when that changes.
+    static readonly Lazy<SD.Image?> TrayArt = new(() =>
+    {
+        var s = typeof(MainWindow).Assembly.GetManifestResourceStream("assets.icon-256.png");
+        return s == null ? null : SD.Image.FromStream(s);
+    });
     void SetTray(string look, string tip)
     {
         if (_tray == null) return;
         _tray.Text = tip.Length > 63 ? tip[..63] : tip;
         if (look == _trayLook) return;
         _trayLook = look;
-        var rune = look switch
+        var dot = look switch
         {
-            "gold" => SD.Color.FromArgb(0xD2, 0xAB, 0x54), "ember" => SD.Color.FromArgb(0xEA, 0x7A, 0x2E),
+            "gold" => SD.Color.FromArgb(0x63, 0xC7, 0xAD), "ember" => SD.Color.FromArgb(0xEA, 0x7A, 0x2E),
             "blood" => SD.Color.FromArgb(0xE0, 0x50, 0x48), _ => SD.Color.FromArgb(0x8A, 0x94, 0xA0),
         };
         int s = Math.Max(16, WF.SystemInformation.SmallIconSize.Width);
@@ -538,15 +600,13 @@ public partial class MainWindow : Window
         {
             g.SmoothingMode = SD.Drawing2D.SmoothingMode.AntiAlias;
             g.Clear(SD.Color.Transparent);
-            float ringW = Math.Max(1f, s / 14f);
-            using var bg = new SD.SolidBrush(SD.Color.FromArgb(0x14, 0x1B, 0x23));
-            using var ring = new SD.Pen(SD.Color.FromArgb(0x8A, 0x72, 0x38), ringW);
-            using var pen = new SD.Pen(rune, Math.Max(1.6f, s / 9f)) { StartCap = SD.Drawing2D.LineCap.Round, EndCap = SD.Drawing2D.LineCap.Round };
-            g.FillEllipse(bg, ringW / 2, ringW / 2, s - ringW, s - ringW);
-            g.DrawEllipse(ring, ringW / 2, ringW / 2, s - ringW, s - ringW);
-            g.DrawLine(pen, s * .5f, s * .8f, s * .5f, s * .2f);
-            g.DrawLine(pen, s * .5f, s * .5f, s * .28f, s * .24f);
-            g.DrawLine(pen, s * .5f, s * .5f, s * .72f, s * .24f);
+            g.InterpolationMode = SD.Drawing2D.InterpolationMode.HighQualityBicubic;
+            if (TrayArt.Value is SD.Image art) g.DrawImage(art, 0, 0, s, s);
+            float d = s * .42f, x = s - d, y = s - d;   // the state dot, bottom right, ringed in night so it reads on any taskbar
+            using var night = new SD.SolidBrush(SD.Color.FromArgb(0x0A, 0x0F, 0x15));
+            using var fill = new SD.SolidBrush(dot);
+            g.FillEllipse(night, x - 1, y - 1, d + 1, d + 1);
+            g.FillEllipse(fill, x + s * .05f, y + s * .05f, d - s * .1f - 1, d - s * .1f - 1);
         }
         IntPtr handle = bmp.GetHicon();
         var icon = (SD.Icon)SD.Icon.FromHandle(handle).Clone();   // the clone owns its own copy

@@ -20,7 +20,8 @@ Its companion server mod, **RebootyMcRealmface**, covers rented servers (G-Porta
   - a realm is restarting
   - a realm is back up after a restart
   - a realm has stopped, or a restart failed
-- **Lives in the tray:** starts with Windows, hidden. Click the tray icon or the desktop shortcut to show it. The rune on the tray icon is gold when all is well, ember when a restart is due, red when a realm has fallen, and grey when there is no word from the server.
+- **Backdrop pack:** seven painted Norse backdrops (aurora fjord, longship, mead hall, runestones, world tree, mountain forge, Valhalla), or plain night. Right-click, Backdrop.
+- **Lives in the tray:** starts with Windows, hidden. Click the tray icon or the desktop shortcut to show it. The dot on the tray icon is green when all is well, ember when a restart is due, red when a realm has fallen, and grey when there is no word from the server.
 - **Light:** about 50 MB and well under 1% of one core on screen, less when hidden. It gets one short status line every 15 seconds and draws nothing in between.
 
 ## How it works

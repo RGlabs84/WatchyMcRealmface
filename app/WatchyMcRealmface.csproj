@@ -24,5 +24,7 @@
   <ItemGroup>
     <!-- the one feed script, shared with the web page; the app sends it over ssh, nothing is installed on the server -->
     <EmbeddedResource Include="..\server\watchy-feed.py" LogicalName="feed.py" Link="feed.py" />
+    <!-- the owner's picks from art batches 1 and 2 (art/concepts/*/PICKS.md): the icon the tray draws from, and the backdrop pack -->
+    <EmbeddedResource Include="assets\*.png;assets\*.jpg" LogicalName="assets.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

@@ -62,6 +62,7 @@ sealed class Settings
     public int BeatSec { get; set; } = 15;
     public bool Topmost { get; set; } = true;
     public bool Notify { get; set; } = true;
+    public string Backdrop { get; set; } = "aurora-fjord";   // one of MainWindow.Backdrops, or "none"
     public List<RealmSetting> Realms { get; set; } = new();   // extra realms: RebootyMcRealmface over FTP, or a Steam query port   // Windows notifications when a realm is about to restart, restarts, is back
     public double? Left { get; set; }
     public double? Top { get; set; }

@@ -1,7 +1,7 @@
 // Copy verdicts (Dynamic Review Standard v1, section 3): plain text, one line per take, "N. id: verdict (note)", for the chat.
 document.getElementById("copyv").addEventListener("click", async () => {
   const lines = [];
-  REALMS.forEach(([k], ri) => SEEDS.forEach((sd, i) => {
+  REALMS.forEach(([k, , , , , seeds], ri) => (seeds || SEEDS).forEach((sd, i) => {
     const key = `${k}-s${sd}`, v = state[key] || {};
     lines.push(`${ri + 1}${LET[i]}. ${key}: ${v.verdict || "open"}${v.note ? " (" + v.note + ")" : ""}`);
   }));

@@ -27,11 +27,13 @@
       </LinearGradientBrush>
     </Border.Background>
     <Grid ClipToBounds="True">
+      <!-- the chosen backdrop from the pack (menu: Backdrop); the cards and text sit on it -->
+      <Rectangle x:Name="Backdrop" IsHitTestVisible="False" Opacity=".7"/>
       <!-- a still aurora behind the header -->
-      <Ellipse Width="460" Height="240" Margin="-170,-140,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False">
+      <Ellipse x:Name="Aurora1" Width="460" Height="240" Margin="-170,-140,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False">
         <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#4840968C" Offset="0"/><GradientStop Color="#0040968C" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
       </Ellipse>
-      <Ellipse Width="360" Height="200" Margin="0,-120,-130,0" HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False">
+      <Ellipse x:Name="Aurora2" Width="360" Height="200" Margin="0,-120,-130,0" HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False">
         <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#3C6254AA" Offset="0"/><GradientStop Color="#006254AA" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
       </Ellipse>
 
