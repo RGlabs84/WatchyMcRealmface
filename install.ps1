@@ -4,13 +4,15 @@ install.ps1: puts Watchy McRealmface on this PC for the current user. No admin r
   2. makes a desktop shortcut with the app's icon
   3. turns on "Start with Windows" (starts hidden in the tray), unless -NoAutostart
   4. starts it in the tray, unless -NoStart (a copy already running is closed first, so the new exe is used)
-Build first:  dotnet publish app\WatchyMcRealmface.csproj -c Release
-Undo:         uninstall.ps1 beside this file.
+From a release zip: unzip it and run this file; the exe beside it is installed.
+From the source:    dotnet publish app\WatchyMcRealmface.csproj -c Release, then run this file.
+Undo:               uninstall.ps1 beside this file.
 #>
 param([switch]$NoAutostart, [switch]$NoStart)
 $ErrorActionPreference = 'Stop'
-$built = Join-Path $PSScriptRoot 'app\bin\Release\net8.0-windows\win-x64\publish\WatchyMcRealmface.exe'
-if (-not (Test-Path $built)) { throw "Not built yet: run  dotnet publish app\WatchyMcRealmface.csproj -c Release  first." }
+$built = Join-Path $PSScriptRoot 'WatchyMcRealmface.exe'   # a release zip: the exe sits beside this script
+if (-not (Test-Path $built)) { $built = Join-Path $PSScriptRoot 'app\bin\Release\net8.0-windows\win-x64\publish\WatchyMcRealmface.exe' }
+if (-not (Test-Path $built)) { throw "No WatchyMcRealmface.exe beside this script, and not built from source: run  dotnet publish app\WatchyMcRealmface.csproj -c Release  first." }
 
 $dir = Join-Path $env:LOCALAPPDATA 'Programs\WatchyMcRealmface'
 $exe = Join-Path $dir 'WatchyMcRealmface.exe'
