@@ -1,0 +1,118 @@
+# Watchy McRealmface
+
+A small Windows widget that keeps an eye on self-hosted Valheim dedicated servers: which realms are up, how long they have run, how much memory they use, who is online, and when an automatic restart is coming. It has a Norse look: rune shields, braided borders and a longship.
+
+A companion server mod, **RebootyMcRealmface**, is on the way. It is for hosted servers (G-Portal and the like) where there is no SSH, and it brings a configurable restarter.
+
+![Watchy McRealmface](docs/screenshot.png)
+
+## What it does
+
+- **One card per realm:** state, uptime and memory bars measured against the restart limits, and a head count.
+- **Click a card** to see who is online and on which platform.
+- **Windows notifications:**
+  - a realm will restart soon: its hall is empty and the countdown has started
+  - a realm is restarting
+  - a realm is back up after a restart
+  - a realm has stopped, or a restart failed
+- **Lives in the tray:** starts with Windows, hidden. Click the tray icon or the desktop shortcut to show it. The rune on the tray icon is gold when all is well, ember when a restart is due, red when a realm has fallen, and grey when there is no word from the server.
+- **Light:** about 50 MB and well under 1% of one core on screen, less when hidden. It gets one short status line every 15 seconds and draws nothing in between.
+
+## How it works
+
+The app opens one SSH connection to the machine that runs the servers. It sends the feed script (`server/watchy-feed.py`, built into the exe) to `python3` there, and gets one JSON line back per beat. Nothing is installed on the server and no port is opened. When the app closes, the connection and the script end with it.
+
+The feed only reads. It reads:
+
+- each server's `systemd --user` state, uptime and memory;
+- the decisions written by an idle-restart watcher (`valheim-idle-restart.py`, not part of this repository);
+- the who-is-online lines that the Wonderland server mod writes to each server's BepInEx log.
+
+The feed loads the watcher's own server list and limits, so the two never disagree. To use it with your own servers you need an equivalent watcher, or you can adapt `snapshot()` in the feed.
+
+`server/` also has an optional read-only web page with the same look (`watchy.html`, served by `watchy-feed.py`, plus a systemd user unit). It never shows player names, because it has no login.
+
+## Install (Windows 10 or 11)
+
+You need:
+
+- the .NET 8 desktop runtime (or newer);
+- Windows' OpenSSH client;
+- an SSH key the server accepts. The app never asks for a password.
+
+Build and install, from the repository folder:
+
+```powershell
+dotnet publish app\WatchyMcRealmface.csproj -c Release
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+`install.ps1` does four things:
+
+1. copies the app to `%LOCALAPPDATA%\Programs\WatchyMcRealmface`;
+2. makes a desktop shortcut;
+3. turns on start with Windows (hidden in the tray);
+4. starts the app.
+
+On the first run, right-click the widget or the tray icon, choose **Open the settings file**, and set `Host` to your server's SSH target (`user@address`, or a host name from your SSH config). Then choose **Reconnect now**.
+
+`uninstall.ps1` removes everything except your settings.
+
+### Menu
+
+Right-click the widget or the tray icon:
+
+- Hide to the tray / Show
+- Always on top
+- Start with Windows (in the tray)
+- Restart notifications
+- Reconnect now
+- Open the settings file
+- Exit
+
+### Settings
+
+These are in `%APPDATA%\WatchyMcRealmface\settings.json`:
+
+| Key | Meaning |
+|---|---|
+| `Host` | SSH target, for example `user@192.168.1.10` |
+| `BeatSec` | seconds between status lines, 5 to 300 (default 15) |
+| `Topmost` | keep the widget above other windows |
+| `Notify` | Windows notifications for restarts |
+| `Left`, `Top` | where the widget sits (saved when you drag it) |
+
+### Command line
+
+```text
+WatchyMcRealmface.exe                       the widget (one copy at a time; running it again shows the running copy)
+WatchyMcRealmface.exe --tray                start hidden in the tray
+WatchyMcRealmface.exe --demo                made-up data, no SSH (includes a demo restart every 90 s)
+WatchyMcRealmface.exe --snapshot out.png    draw the demo to a picture and exit
+WatchyMcRealmface.exe --selftest out.txt    check the restart notifications against scripted input (exit 0 = PASS)
+```
+
+## Security
+
+- **SSH link:**
+  - SSH is started by its full path;
+  - the host from the settings file is checked, and is passed after `--` so it can never be read as an option;
+  - agent, X11 and port forwarding are switched off;
+  - an unknown or changed host key fails rather than being accepted.
+- **Player names and log lines are untrusted.** Only lines that start as Wonderland's own lines count. Overlong lines are skipped, and names are cut to printable text. Everything is shown as plain text.
+- **The optional web page:**
+  - it has no login, so it serves no names;
+  - it listens on localhost unless you set `BIND`;
+  - it refuses unknown `Host` headers and caps how many clients it serves at once;
+  - it sends a strict Content-Security-Policy.
+
+## Layout
+
+```text
+app/       the Windows app (WPF, .NET 8)
+server/    the feed script, the optional web page and its systemd unit
+install.ps1, uninstall.ps1
+```

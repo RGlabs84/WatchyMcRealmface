@@ -1,0 +1,98 @@
+using System;
+using System.IO;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+
+namespace WatchyMcRealmface;
+
+// Watchy McRealmface: a small always-there window for the Valheim servers on TheWall.
+//   WatchyMcRealmface.exe                       the widget (one copy at a time)
+//   WatchyMcRealmface.exe --demo                made-up data, no ssh (to look at it anywhere)
+//   WatchyMcRealmface.exe --snapshot out.png    draw the demo to a picture and stop (the build's own look check)
+//   WatchyMcRealmface.exe --tray                start hidden in the tray (what "Start with Windows" runs)
+//   WatchyMcRealmface.exe --selftest out.txt    check the restart notifications against scripted words; exit 0 PASS, 1 FAIL
+// Starting it again while it runs (the desktop icon, say) shows the running one instead of a second copy.
+static class Program
+{
+    [STAThread]
+    static int Main(string[] args)
+    {
+        bool demo = Array.IndexOf(args, "--demo") >= 0, tray = Array.IndexOf(args, "--tray") >= 0;
+        int test = Array.IndexOf(args, "--selftest");
+        if (test >= 0 && test + 1 < args.Length) return Herald.SelfTest(args[test + 1]);
+        int snap = Array.IndexOf(args, "--snapshot");
+        // Drawn by the CPU, not the graphics card. For a small window that changes a few times a minute this costs
+        // nothing to speak of, and it avoids the graphics driver's memory inside this process (measured 2026-12-07:
+        // about 140 MB private with hardware drawing).
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+        // The only animation is the ember's pulse. 15 frames a second is plenty for it, and in software every frame
+        // redraws the window (measured 2026-12-07: at the default 60 the pulse cost 3.7% of a core).
+        System.Windows.Media.Animation.Timeline.DesiredFrameRateProperty.OverrideMetadata(
+            typeof(System.Windows.Media.Animation.Timeline), new FrameworkPropertyMetadata { DefaultValue = 15 });
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        if (snap >= 0 && snap + 1 < args.Length)
+        {
+            new MainWindow(new Settings(), demo: true, quiet: true).Snapshot(args[snap + 1]);
+            return 0;
+        }
+        using var one = new Mutex(true, "WatchyMcRealmface.single", out bool first);
+        using var showMe = new EventWaitHandle(false, EventResetMode.AutoReset, MainWindow.ShowSignal);
+        if (!first)
+        {
+            if (!tray) showMe.Set();   // ask the running copy to come forward
+            return 0;
+        }
+        var window = new MainWindow(Settings.Load(), demo, quiet: false);
+        window.ListenForShow(showMe);
+        if (!tray) window.Show();
+        return app.Run();
+    }
+}
+
+// %APPDATA%\WatchyMcRealmface\settings.json. Host is the ssh target (user@address or a name from ~/.ssh/config).
+// It starts empty: no server address is built into the app. Set it once (right-click, "Open the settings file").
+sealed class Settings
+{
+    public string Host { get; set; } = "";
+    public int BeatSec { get; set; } = 15;
+    public bool Topmost { get; set; } = true;
+    public bool Notify { get; set; } = true;   // Windows notifications when a realm is about to restart, restarts, is back
+    public double? Left { get; set; }
+    public double? Top { get; set; }
+
+    public static string FilePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WatchyMcRealmface", "settings.json");
+
+    // the host goes on ssh's command line: plain names only, and never something that could be read as an option
+    public static bool HostOk(string h) => Regex.IsMatch(h ?? "", @"^[A-Za-z0-9_][A-Za-z0-9_.@-]{0,120}$");
+
+    public static Settings Load()
+    {
+        Settings s;
+        // carried over from the app's first name (Heimdall's Watch), once
+        string old = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HeimdallsWatch", "settings.json");
+        if (!File.Exists(FilePath) && File.Exists(old))
+            try { Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!); File.Copy(old, FilePath); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        try { s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings(); }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { s = new Settings(); }
+        if (!HostOk(s.Host)) s.Host = "";
+        s.BeatSec = Math.Clamp(s.BeatSec, 5, 300);
+        if (!File.Exists(FilePath)) s.Save();   // so there is a file to open and edit
+        return s;
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+}
