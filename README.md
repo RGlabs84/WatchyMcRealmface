@@ -2,13 +2,18 @@
 
 A small Windows widget that keeps an eye on self-hosted Valheim dedicated servers: which realms are up, how long they have run, how much memory they use, who is online, and when an automatic restart is coming. It has a Norse look: rune shields, braided borders and a longship.
 
-A companion server mod, **RebootyMcRealmface**, is on the way. It is for hosted servers (G-Portal and the like) where there is no SSH, and it brings a configurable restarter.
+Its companion server mod, **RebootyMcRealmface**, covers rented servers (G-Portal and the like) where there is no SSH. It writes a status file the widget reads over FTP, and it brings a configurable restarter: uptime, memory, daily times, or on request, with in-game warnings in 10 languages.
 
 ![Watchy McRealmface](docs/screenshot.png)
 
 ## What it does
 
-- **One card per realm:** state, uptime and memory bars measured against the restart limits, and a head count.
+- **One card per realm:**
+  - **Live now:** uptime, memory and peak memory, read at that moment.
+  - **Restart rule:** the limits, on a separate line in its own colour. The bars fill toward the rule; they are not the data.
+  - **The machine's own memory,** live, for a self-hosted machine.
+- **Several realms from several places:** your own machine over SSH, rented servers that run RebootyMcRealmface (over FTP), and any Valheim server's Steam query port.
+- **Restart from the widget:** right-click a RebootyMcRealmface realm. You can restart in 10 minutes or in 1 minute (players are warned in game), restart now, or call off a planned restart. The server decides and warns its players itself.
 - **Click a card** to see who is online and on which platform.
 - **Windows notifications:**
   - a realm will restart soon: its hall is empty and the countdown has started
@@ -83,6 +88,7 @@ These are in `%APPDATA%\WatchyMcRealmface\settings.json`:
 | `BeatSec` | seconds between status lines, 5 to 300 (default 15) |
 | `Topmost` | keep the widget above other windows |
 | `Notify` | Windows notifications for restarts |
+| `Realms` | extra realms: a list of `{ "Kind": "ftp", "Name", "Address": "host:21", "User", "Password", "Path", "Tls" }` or `{ "Kind": "a2s", "Name", "Address": "host:queryport" }`. A typed `Password` is moved under Windows' own per-user protection (DPAPI) the next time the app starts. |
 | `Left`, `Top` | where the widget sits (saved when you drag it) |
 
 ### Command line

@@ -61,10 +61,15 @@ static class ChildJob
 //     switched off here, whatever ~/.ssh/config says. BatchMode means an unknown or changed host key fails; it is never
 //     accepted silently.
 //   - What comes back is not trusted blindly: a line over MaxLine ends the link.
-sealed class Feed
+sealed class Feed : ISource
 {
-    public event Action<string>? Word;   // one status line (JSON). Raised on a worker thread.
-    public event Action<string>? Lost;   // the link is down, with ssh's own reason. Raised on a worker thread.
+    public event Action<string, string>? Word;   // (key, one status line of JSON). Raised on a worker thread.
+    public event Action<string, string>? Lost;   // (key, why the link is down, ssh's own reason). Raised on a worker thread.
+    public string Key => "ssh:" + _host;
+    public string Label => _host.Length > 0 ? _host : "SSH";
+    public bool CanRestart => false;   // the server's own idle-restart watcher decides there
+    public Task<string> RequestRestart(int minutes) => Task.FromResult("restarts over SSH are the server's watcher's job");
+    public Task<string> CancelRestart() => Task.FromResult("restarts over SSH are the server's watcher's job");
 
     const int MaxLine = 256 * 1024;
 
@@ -99,7 +104,7 @@ sealed class Feed
             string why = await RunOnce(() => fails = 0);
             if (_stop.IsCancellationRequested) break;
             fails++;
-            Lost?.Invoke(why);
+            Lost?.Invoke(Key, why);
             int wait = Math.Min(60, 5 << Math.Min(fails - 1, 4));
             _nap = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
             try { await Task.Delay(wait * 1000, _nap.Token); } catch (OperationCanceledException) { }
@@ -171,7 +176,7 @@ sealed class Feed
                     {
                         string word = line.ToString().TrimEnd('\r');
                         line.Clear();
-                        if (word.StartsWith('{')) { gotWord(); Word?.Invoke(word); }
+                        if (word.StartsWith('{')) { gotWord(); Word?.Invoke(Key, word); }
                     }
                     else if (line.Length < MaxLine) line.Append(buf[i]);
                     else { why = "a status line was too long to be real"; break; }

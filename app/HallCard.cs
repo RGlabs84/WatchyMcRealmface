@@ -13,7 +13,15 @@ using System.Windows.Shapes;
 namespace WatchyMcRealmface;
 
 record Player(string Name, string Platform);
-record Server(string Name, string State, string Verdict, double? UpH, double? MemGB, int? Players, List<Player>? Who);
+record Server(string Name, string State, string Verdict, double? UpH, double? MemGB, int? Players, List<Player>? Who)
+{
+    public double? UpMax { get; init; }        // this realm's restart limits, from its own source
+    public double? MemMax { get; init; }
+    public double? IdleMin { get; init; }       // the rule's empty-for minutes
+    public double? MemPeak { get; init; }       // live: the most memory this run has held (GB)
+    public int? RestartInMin { get; init; }    // a restart is planned (RebootyMcRealmface), minutes to go
+    public string Source { get; init; } = "";  // which source it came from (ISource.Key)
+}
 enum Mood { Ok, Warn, Bad, Dim }
 
 // The colours and the few shared bits of drawing. Every brush is frozen (cheap, and safe to share).
@@ -47,6 +55,7 @@ static class Ink
         string v = s.Verdict;
         if (s.State == "active")
         {
+            if (v.StartsWith("planned") || s.RestartInMin != null) return (Mood.Warn, "Restart planned");
             if (v.StartsWith("restart")) return (Mood.Warn, "Just restarted");
             if (v.StartsWith("ready")) return (Mood.Warn, "Restart ready");
             if (v.StartsWith("due")) return (Mood.Warn, "Restart due");
@@ -68,26 +77,27 @@ sealed class Bar : Grid
 {
     readonly ColumnDefinition _full = new(), _rest = new();
     readonly Border _fill = new() { CornerRadius = new CornerRadius(1) };
-    readonly Run _value = new() { Foreground = Ink.Bone }, _of = new() { Foreground = Ink.Mist, FontSize = 11.5 };
+    readonly Run _value = new() { Foreground = Ink.Bone, FontWeight = FontWeights.SemiBold }, _of = new() { Foreground = Ink.Mist, FontSize = 11.5 };
+    readonly Border _track;
 
     public Bar(string label)
     {
         Margin = new Thickness(0, 7, 0, 0);
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
         ColumnDefinitions.Add(new ColumnDefinition());
-        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(104) });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(122) });
         Children.Add(new TextBlock { Text = label, Foreground = Ink.Mist, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
         var inner = new Grid();
         inner.ColumnDefinitions.Add(_full);
         inner.ColumnDefinitions.Add(_rest);
         inner.Children.Add(_fill);
-        var track = new Border
+        _track = new Border
         {
             Height = 8, CornerRadius = new CornerRadius(2), Background = Ink.Pit, BorderBrush = Ink.Iron,
             BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center, Child = inner,
         };
-        SetColumn(track, 1);
-        Children.Add(track);
+        SetColumn(_track, 1);
+        Children.Add(_track);
         var num = new TextBlock { FontSize = 12.5, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         num.Inlines.Add(_value);
         num.Inlines.Add(_of);
@@ -95,16 +105,26 @@ sealed class Bar : Grid
         Children.Add(num);
     }
 
-    public void Set(double? value, double? max, string unit)
+    // The number is the LIVE value and nothing else; the bar shows how far it is toward the restart rule (hidden when the
+    // realm has no rule for it). extra is a second live figure, such as the peak.
+    public void Set(double? value, double? max, string unit, string extra = "")
     {
-        if (value is not double v || max is not double m || m <= 0) { Visibility = Visibility.Collapsed; return; }
+        if (value is not double v || v < 0) { Visibility = Visibility.Collapsed; return; }
         Visibility = Visibility.Visible;
-        double p = Math.Clamp(v / m, 0, 1);
-        _full.Width = new GridLength(p, GridUnitType.Star);
-        _rest.Width = new GridLength(1 - p, GridUnitType.Star);
-        _fill.Background = p >= 1 ? Ink.Ember : p >= .85 ? Ink.BarNear : Ink.BarGold;
-        _value.Text = v.ToString("0.0", CultureInfo.InvariantCulture);
-        _of.Text = $" of {m.ToString("0.##", CultureInfo.InvariantCulture)} {unit}";
+        bool rule = max is double m && m > 0;
+        _track.Visibility = rule ? Visibility.Visible : Visibility.Hidden;
+        if (rule)
+        {
+            double p = Math.Clamp(v / max!.Value, 0, 1);
+            _full.Width = new GridLength(p, GridUnitType.Star);
+            _rest.Width = new GridLength(1 - p, GridUnitType.Star);
+            _fill.Background = p >= 1 ? Ink.Ember : p >= .85 ? Ink.BarNear : Ink.BarGold;
+        }
+        string inv(double x) => x.ToString("0.0", CultureInfo.InvariantCulture);
+        _value.Text = $"{inv(v)} {unit}";
+        _of.Text = extra.Length > 0 ? "  " + extra : "";
+        ToolTip = rule ? $"Live: {inv(v)} {unit}. The bar fills toward the restart rule, {max!.Value.ToString("0.##", CultureInfo.InvariantCulture)} {unit}."
+                       : $"Live: {inv(v)} {unit}. No restart rule for this.";
     }
 }
 
@@ -126,6 +146,8 @@ sealed class HallCard : Border
     readonly Rectangle _gem = new() { Width = 7, Height = 7, RenderTransformOrigin = new Point(.5, .5), RenderTransform = new RotateTransform(45), Margin = new Thickness(1, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock _state = new() { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
     readonly Bar _up = new("Up"), _mem = new("Memory");
+    readonly TextBlock _live = new() { FontSize = 10.5, Foreground = Ink.Alive, Margin = new Thickness(0, 9, 0, -3), Text = Ink.Carved("Live now") };
+    readonly TextBlock _rule = new() { FontSize = 12, Foreground = Ink.GoldDim, FontStyle = FontStyles.Italic, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 0) };
     readonly Grid _folkRow = new() { Margin = new Thickness(0, 9, 0, 0) };
     readonly TextBlock _folk = new() { FontSize = 13 };
     readonly Path _chevron = new() { Data = Geometry.Parse("M0,0 L5,5 L10,0"), Stroke = Ink.Mist, StrokeThickness = 1.6, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, RenderTransformOrigin = new Point(.5, .5) };
@@ -165,7 +187,7 @@ sealed class HallCard : Border
         _folkRow.Children.Add(_folk);
         _folkRow.Children.Add(_chevron);
         _verdictBox.Child = _verdict;
-        var body = new StackPanel { Children = { head, _up, _mem, _folkRow, _who, _verdictBox } };
+        var body = new StackPanel { Children = { head, _live, _up, _mem, _rule, _folkRow, _who, _verdictBox } };
 
         var dock = new DockPanel();
         DockPanel.SetDock(_strip, Dock.Left);
@@ -190,8 +212,17 @@ sealed class HallCard : Border
         _state.Text = Ink.Carved(label);
         _rim.Stroke = mood == Mood.Dim ? Ink.Iron : Ink.GoldDim;
         _rune.Stroke = mood == Mood.Dim ? Ink.Ash : Ink.Gold;
+        _live.Visibility = up ? Visibility.Visible : Visibility.Collapsed;
         _up.Set(up ? s.UpH : null, upMax, "h");
-        _mem.Set(up ? s.MemGB : null, memMax, "GB");
+        _mem.Set(up ? s.MemGB : null, memMax, "GB", s.MemPeak is double pk && pk > 0 ? $"peak {pk.ToString("0.0", CultureInfo.InvariantCulture)}" : "");
+        // the restart rule, said apart from the live numbers, in its own colour
+        var parts = new List<string>();
+        if (upMax is double um && um > 0) parts.Add($"{um.ToString("0.##", CultureInfo.InvariantCulture)} h up");
+        if (memMax is double mm && mm > 0) parts.Add($"{mm.ToString("0.##", CultureInfo.InvariantCulture)} GB of memory");
+        _rule.Text = parts.Count == 0 ? "" : "\u21BB Restart rule: " + string.Join(" or ", parts)
+            + (s.IdleMin is double im && im > 0 ? $", once empty {im.ToString("0.##", CultureInfo.InvariantCulture)} min" : "");
+        _rule.ToolTip = "The restart rule, not live data. The bars above fill toward it.";
+        _rule.Visibility = up && parts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _folkRow.Visibility = up ? Visibility.Visible : Visibility.Collapsed;
         _folk.Foreground = s.Players > 0 ? Ink.Bone : Ink.Mist;
         _folk.Text = s.Players switch

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -60,7 +61,8 @@ sealed class Settings
     public string Host { get; set; } = "";
     public int BeatSec { get; set; } = 15;
     public bool Topmost { get; set; } = true;
-    public bool Notify { get; set; } = true;   // Windows notifications when a realm is about to restart, restarts, is back
+    public bool Notify { get; set; } = true;
+    public List<RealmSetting> Realms { get; set; } = new();   // extra realms: RebootyMcRealmface over FTP, or a Steam query port   // Windows notifications when a realm is about to restart, restarts, is back
     public double? Left { get; set; }
     public double? Top { get; set; }
 
@@ -82,6 +84,10 @@ sealed class Settings
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { s = new Settings(); }
         if (!HostOk(s.Host)) s.Host = "";
         s.BeatSec = Math.Clamp(s.BeatSec, 5, 300);
+        s.Realms ??= new();
+        bool moved = false;
+        foreach (var r in s.Realms) moved |= r.Protect();   // a typed-in password goes under Windows' protection at once
+        if (moved) s.Save();
         if (!File.Exists(FilePath)) s.Save();   // so there is a file to open and edit
         return s;
     }

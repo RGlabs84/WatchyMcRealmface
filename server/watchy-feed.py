@@ -38,6 +38,7 @@ import ipaddress
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -146,6 +147,32 @@ def head_count(path, up_h):
     return out
 
 
+def machine():
+    """The machine itself, live: total and available memory (/proc/meminfo) and cores. {} if unreadable."""
+    try:
+        kb = {}
+        with open("/proc/meminfo") as f:
+            for line in f:
+                k, _, v = line.partition(":")
+                if k in ("MemTotal", "MemAvailable"):
+                    kb[k] = int(v.split()[0])
+        return {"memTotalGB": round(kb["MemTotal"] / 2**20, 2), "memAvailGB": round(kb["MemAvailable"] / 2**20, 2), "cpus": os.cpu_count() or 0}
+    except (OSError, KeyError, ValueError):
+        return {}
+
+
+def peak_gb(unit):
+    """The most memory this run of the service has held (its cgroup's memory.peak), or None."""
+    try:
+        out = subprocess.run(["systemctl", "--user", "show", unit, "-p", "ControlGroup", "--value"], capture_output=True, text=True, timeout=10).stdout.strip()
+        if not out:
+            return None
+        with open("/sys/fs/cgroup" + out + "/memory.peak") as f:
+            return round(int(f.read()) / 2**30, 2)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
 def now_iso():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
@@ -169,9 +196,12 @@ def snapshot(w):
             s["state"] = info[0]
             if info[0] == "active":
                 s["upH"], s["memGB"] = round(info[1], 2), round(info[2], 2)
+                pk = peak_gb(unit)
+                if pk is not None:
+                    s["memPeakGB"] = pk
                 s.update(head_count(os.path.join(w.SHARE, folder, "BepInEx", "LogOutput.log"), info[1]))
         servers.append(s)
-    return {"at": now_iso(), "beatSec": BEAT_SEC, "watcherAgeSec": watcher_age,
+    return {"at": now_iso(), "beatSec": BEAT_SEC, "watcherAgeSec": watcher_age, "host": machine(),
             "limits": {"upH": w.MIN_UP_H, "memGB": w.MEM_GB, "idleMin": w.IDLE_MIN}, "servers": servers}
 
 
@@ -180,9 +210,10 @@ def demo_snapshot():
     up = 7.2 + (t % 600) / 600
     quiet = int(t / 20) % 30
     return {"at": now_iso(), "beatSec": BEAT_SEC, "watcherAgeSec": int(t % 60), "limits": {"upH": 12, "memGB": 12, "idleMin": 30},
+            "host": {"memTotalGB": 30.0, "memAvailGB": 9.4, "cpus": 12},
             "servers": [
                 {"name": "New Dawn", "state": "active", "verdict": f"not due: up {up:.1f} h of 12 h, using 6.4 GB of 12 GB",
-                 "upH": round(up, 2), "memGB": 6.4, "players": 2, "countAgeMin": 4,
+                 "upH": round(up, 2), "memGB": 6.4, "memPeakGB": 7.1, "players": 2, "countAgeMin": 4,
                  **({"who": [{"name": "Thorium", "platform": "PC"}, {"name": "Ragnhild", "platform": "Xbox"}]} if NAMES else {})},
                 {"name": "Scoop of Vanilla", "state": "active", "verdict": f"due (up 12.6 h), empty for {quiet} of 30 min",
                  "upH": 12.6, "memGB": 1.4, "players": 0, "countAgeMin": 9, **({"who": []} if NAMES else {})},

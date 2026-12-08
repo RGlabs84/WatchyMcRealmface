@@ -7,6 +7,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -28,7 +29,8 @@ public partial class MainWindow : Window
     Settings _set;
     readonly bool _demo;
     readonly List<(string name, HallCard card)> _cards = new();
-    Feed? _feed;
+    readonly List<ISource> _sources = new();
+    readonly Dictionary<string, Realmset> _realms = new();
     DispatcherTimer? _demoTimer;
     WF.NotifyIcon? _tray;
     SD.Icon? _trayIcon;
@@ -74,34 +76,67 @@ public partial class MainWindow : Window
 
     // ---- the word from the server ---------------------------------------------------------------------------------
 
+    // Each source's latest word: its realms, limits and watcher age, or why it is silent.
+    sealed class Realmset
+    {
+        public List<Server> Servers = new();
+        public double? Up, Mem, Idle, WatcherAge, HostTotal, HostAvail, Cpus;
+        public string Err = "", Why = "";
+        public bool Lost;
+        public DateTime? At;
+    }
+
     void StartFeed()
     {
+        _realms.Clear();
         if (_demo)
         {
-            ShowWord(Demo());
+            ShowWord("demo", Demo());
             _demoTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-            _demoTimer.Tick += (_, _) => ShowWord(Demo());
+            _demoTimer.Tick += (_, _) => ShowWord("demo", Demo());
             _demoTimer.Start();
             return;
         }
-        _feed = new Feed(_set.Host, _set.BeatSec);
-        _feed.Word += line => Dispatcher.BeginInvoke(() => ShowWord(line));
-        _feed.Lost += why => Dispatcher.BeginInvoke(() => ShowLost(why));
-        _feed.Start();
+        _sources.Clear();
+        if (_set.Host.Length > 0) _sources.Add(new Feed(_set.Host, _set.BeatSec));
+        foreach (var r in _set.Realms)
+        {
+            if (r.Address.Length == 0) continue;
+            if (r.Kind.Equals("ftp", StringComparison.OrdinalIgnoreCase)) _sources.Add(new FtpSource(r, _set.BeatSec));
+            else if (r.Kind.Equals("a2s", StringComparison.OrdinalIgnoreCase)) _sources.Add(new A2sSource(r, _set.BeatSec));
+        }
+        if (_sources.Count == 0)
+        {
+            ShowLost("No server set yet: right-click, Open the settings file, and fill in Host (SSH) or Realms (FTP or Steam query)");
+            return;
+        }
+        foreach (var src in _sources)
+        {
+            src.Word += (key, line) => Dispatcher.BeginInvoke(() => ShowWord(key, line));
+            src.Lost += (key, why) => Dispatcher.BeginInvoke(() => SourceLost(key, why));
+            src.Start();
+        }
+    }
+
+    void StopFeeds()
+    {
+        foreach (var src in _sources) src.Stop();
+        _sources.Clear();
+        _demoTimer?.Stop();
     }
 
     void Reconnect()
     {
-        _feed?.Stop();
-        _feed = null;
-        var fresh = Settings.Load();   // picks up an edited host or beat
+        StopFeeds();
+        var fresh = Settings.Load();   // picks up an edited host, beat or realm list
         _set.Host = fresh.Host;
         _set.BeatSec = fresh.BeatSec;
+        _set.Realms = fresh.Realms;
         Word.Text = "Listening...";
-        if (!_demo) StartFeed();
+        StartFeed();
     }
 
-    void ShowWord(string json)
+    void ShowWord(string key, string json)
     {
         JsonDocument doc;
         try { doc = JsonDocument.Parse(json); } catch (JsonException) { return; }
@@ -109,62 +144,130 @@ public partial class MainWindow : Window
         {
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return;
-            var servers = new List<Server>();
+            root.TryGetProperty("limits", out var lim);
+            root.TryGetProperty("host", out var host);
+            var set = new Realmset { Up = Num(lim, "upH"), Mem = Num(lim, "memGB"), Idle = Num(lim, "idleMin"), WatcherAge = Num(root, "watcherAgeSec"), Err = Cut(Str(root, "error"), 60),
+                                     HostTotal = Num(host, "memTotalGB"), HostAvail = Num(host, "memAvailGB"), Cpus = Num(host, "cpus") };
             if (root.TryGetProperty("servers", out var list) && list.ValueKind == JsonValueKind.Array)
                 foreach (var e in list.EnumerateArray())
-                    if (e.ValueKind == JsonValueKind.Object && servers.Count < MaxHalls) servers.Add(ReadServer(e));
-            root.TryGetProperty("limits", out var lim);
-            double? upMax = Num(lim, "upH"), memMax = Num(lim, "memGB"), idle = Num(lim, "idleMin");
-
-            if (!_cards.Select(c => c.name).SequenceEqual(servers.Select(s => s.Name)))
-            {   // the list of halls changed (or this is the first word): build the cards, keeping which were open
-                var open = _cards.Where(c => c.card.Open).Select(c => c.name).ToHashSet();
-                _cards.Clear();
-                Halls.Children.Clear();
-                foreach (var s in servers)
-                {
-                    var card = new HallCard(s.Name, open.Contains(s.Name));
-                    _cards.Add((s.Name, card));
-                    Halls.Children.Add(card);
-                }
-            }
-            for (int i = 0; i < servers.Count; i++) _cards[i].card.Update(servers[i], upMax, memMax);
-            foreach (var note in _herald.Look(servers)) Announce(note);
-
-            _lastWord = DateTime.TryParse(Str(root, "at"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at)
-                ? at.ToLocalTime() : DateTime.Now;
-            Halls.Opacity = 1;
-            Ember.Fill = Ink.Ember;
-            Word.Foreground = Ink.Mist;
-            Word.Text = "Last word " + _lastWord.Value.ToString("T");
-            Pulse();
-            if (!_settled)
-            {
-                _settled = true;
-                var soon = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
-                soon.Tick += (_, _) => { soon.Stop(); LetGo(); };
-                soon.Start();
-            }
-
-            string err = Cut(Str(root, "error"), 60);
-            Rule.Text = upMax != null
-                ? $"A hall is restarted once it has stood {upMax:0.##} h (or holds {memMax:0.##} GB) and lain empty {idle:0.##} min."
-                : "";
-            double? age = Num(root, "watcherAgeSec");
-            bool late = age == null || age > 180;
-            Seer.Foreground = late || err.Length > 0 ? Ink.Ember : Ink.Mist;
-            Seer.Text = err.Length > 0 ? $"The watch could not read the halls ({err})."
-                : age == null ? "The restart watcher has left no word."
-                : late ? $"The restart watcher has been silent {age / 60:0} min."
-                : "Restart watcher awake.";
-
-            int standing = servers.Count(s => s.State == "active"), folk = servers.Sum(s => s.Players ?? 0);
-            Title = $"{standing}/{servers.Count} standing · Watchy McRealmface";
-            var worst = servers.Select(s => Ink.Read(s).mood).DefaultIfEmpty(Mood.Dim)
-                .Aggregate(Mood.Ok, (a, m) => m == Mood.Bad || a == Mood.Bad ? Mood.Bad : m == Mood.Warn || a == Mood.Warn ? Mood.Warn : Mood.Ok);
-            SetTray(worst == Mood.Bad ? "blood" : worst == Mood.Warn ? "ember" : "gold",
-                $"Watchy McRealmface: {standing}/{servers.Count} standing, {folk} in the halls");
+                    if (e.ValueKind == JsonValueKind.Object && set.Servers.Count < MaxHalls)
+                        set.Servers.Add(ReadServer(e) with { UpMax = set.Up, MemMax = set.Mem, IdleMin = set.Idle, MemPeak = Num(e, "memPeakGB"), Source = key });
+            set.At = DateTime.TryParse(Str(root, "at"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) ? at.ToLocalTime() : DateTime.Now;
+            _realms[key] = set;
         }
+        Render(fresh: true);
+    }
+
+    void SourceLost(string key, string why)
+    {
+        if (!_realms.TryGetValue(key, out var set)) _realms[key] = set = new Realmset();
+        set.Lost = true;
+        set.Why = why;
+        Render(fresh: false);
+    }
+
+    IEnumerable<string> SourceOrder() => _demo ? new[] { "demo" } : _sources.Select(x => x.Key);
+
+    void Render(bool fresh)
+    {
+        var servers = new List<Server>();
+        foreach (string key in SourceOrder())
+        {
+            if (!_realms.TryGetValue(key, out var set)) continue;
+            if (!set.Lost) { servers.AddRange(set.Servers); continue; }
+            string why = "no word: " + set.Why;
+            if (set.Servers.Count == 0)
+                servers.Add(new Server(_sources.FirstOrDefault(x => x.Key == key)?.Label ?? key, "unknown", why, null, null, null, null) { Source = key });
+            else
+                servers.AddRange(set.Servers.Select(x => x with { State = "unknown", Verdict = why, Players = null, Who = null }));
+        }
+        servers = servers.Take(MaxHalls).ToList();
+
+        if (!_cards.Select(c => c.name).SequenceEqual(servers.Select(s => s.Name)))
+        {   // the list of halls changed (or this is the first word): build the cards, keeping which were open
+            var open = _cards.Where(c => c.card.Open).Select(c => c.name).ToHashSet();
+            _cards.Clear();
+            Halls.Children.Clear();
+            foreach (var s in servers)
+            {
+                var card = new HallCard(s.Name, open.Contains(s.Name));
+                var src = _sources.FirstOrDefault(x => x.Key == s.Source);
+                if (src is { CanRestart: true }) card.ContextMenu = RestartMenu(src, s.Name);
+                _cards.Add((s.Name, card));
+                Halls.Children.Add(card);
+            }
+        }
+        for (int i = 0; i < servers.Count; i++) _cards[i].card.Update(servers[i], servers[i].UpMax, servers[i].MemMax);
+        foreach (var note in _herald.Look(servers)) Announce(note);
+
+        var live = _realms.Where(kv => SourceOrder().Contains(kv.Key) && !kv.Value.Lost).Select(kv => kv.Value).ToList();
+        if (live.Count == 0)
+        {
+            ShowLost(_realms.Values.Select(v => v.Why).FirstOrDefault(w => w.Length > 0) ?? "no word yet");
+            return;
+        }
+        _lastWord = live.Max(v => v.At);
+        Halls.Opacity = 1;
+        Ember.Fill = Ink.Ember;
+        Word.Foreground = Ink.Mist;
+        Word.Text = "Last word " + _lastWord!.Value.ToString("T");
+        if (fresh) Pulse();
+        if (!_settled)
+        {
+            _settled = true;
+            var soon = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+            soon.Tick += (_, _) => { soon.Stop(); LetGo(); };
+            soon.Start();
+        }
+
+        // the machine the realms run on, live (the SSH feed reads it; a rented host's mod does not, since its machine is shared)
+        var mach = live.FirstOrDefault(v => v.HostTotal is > 0);
+        Rule.Text = mach != null
+            ? $"Server machine, live: {mach.HostTotal - mach.HostAvail:0.0} of {mach.HostTotal:0.0} GB memory in use, {mach.HostAvail:0.0} GB free"
+              + (mach.Cpus is double c ? $", {c:0} cores" : "") + "."
+            : "";
+        string err = live.Select(v => v.Err).FirstOrDefault(e => e.Length > 0) ?? "";
+        var lostOnes = _realms.Where(kv => SourceOrder().Contains(kv.Key) && kv.Value.Lost).ToList();
+        double? age = live.Where(v => v.WatcherAge != null).Select(v => v.WatcherAge).DefaultIfEmpty(null).Max();
+        bool late = age == null || age > 180;
+        Seer.Foreground = late || err.Length > 0 || lostOnes.Count > 0 ? Ink.Ember : Ink.Mist;
+        Seer.Text = err.Length > 0 ? $"The watch could not read the halls ({err})."
+            : lostOnes.Count > 0 ? $"{lostOnes.Count} of {SourceOrder().Count()} sources silent: {lostOnes[0].Value.Why}"
+            : age == null ? "The restart watcher has left no word."
+            : late ? $"The restart watcher has been silent {age / 60:0} min."
+            : "Restart watcher awake.";
+
+        int standing = servers.Count(s => s.State == "active"), folk = servers.Sum(s => s.Players ?? 0);
+        Title = $"{standing}/{servers.Count} standing · Watchy McRealmface";
+        var worst = servers.Select(s => Ink.Read(s).mood).DefaultIfEmpty(Mood.Dim)
+            .Aggregate(Mood.Ok, (a, m) => m == Mood.Bad || a == Mood.Bad ? Mood.Bad : m == Mood.Warn || a == Mood.Warn ? Mood.Warn : Mood.Ok);
+        SetTray(worst == Mood.Bad ? "blood" : worst == Mood.Warn ? "ember" : "gold",
+            $"Watchy McRealmface: {standing}/{servers.Count} standing, {folk} in the halls");
+    }
+
+    // Right-click a realm that runs RebootyMcRealmface (read over FTP): ask it to restart. The mod decides and warns its
+    // players itself; this only drops its request file, with the same FTP login that reads the status.
+    ContextMenu RestartMenu(ISource src, string name)
+    {
+        var menu = new ContextMenu();
+        void Add(string text, Func<Task<string>> act, string? confirm = null)
+        {
+            var item = new MenuItem { Header = text };
+            item.Click += async (_, _) =>
+            {
+                if (confirm != null && MessageBox.Show(this, confirm, "Watchy McRealmface", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+                string why = await act();
+                Announce(new Herald.Note(why.Length == 0 ? $"{name}: request sent" : $"{name}: request not sent",
+                    why.Length == 0 ? "The server picks it up within a few seconds and warns its players." : why, why.Length > 0));
+            };
+            menu.Items.Add(item);
+        }
+        Add($"Restart {name} in 10 min (players warned)", () => src.RequestRestart(10));
+        Add($"Restart {name} in 1 min", () => src.RequestRestart(1));
+        Add($"Restart {name} now", () => src.RequestRestart(0), $"Restart {name} now? Anyone on it is dropped after a short warning (the world is saved first).");
+        menu.Items.Add(new Separator());
+        Add("Call off a planned restart", src.CancelRestart);
+        return menu;
     }
 
     void Announce(Herald.Note note)
@@ -235,9 +338,10 @@ public partial class MainWindow : Window
         {
             at = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"), beatSec = 5, watcherAgeSec = (int)(t % 60),
             limits = new { upH = 12, memGB = 12, idleMin = 30 },
+            host = new { memTotalGB = 30.0, memAvailGB = 9.4, cpus = 12 },
             servers = new object[]
             {
-                new { name = "New Dawn", state = "active", verdict = "not due", upH = up, memGB = 6.4, players = 2,
+                new { name = "New Dawn", state = "active", verdict = "not due", upH = up, memGB = 6.4, memPeakGB = 7.1, players = 2,
                       who = new[] { new { name = "Thorium", platform = "PC" }, new { name = "Ragnhild", platform = "Xbox" } } },
                 new { name = "Scoop of Vanilla", state = "active", verdict = $"due (up 12.6 h), empty for {quiet} of 30 min",
                       upH = 12.6, memGB = 1.4, players = 0, who = Array.Empty<object>() },
@@ -318,8 +422,7 @@ public partial class MainWindow : Window
     {
         _leaving = true;
         KeepPlace();
-        _feed?.Stop();
-        _demoTimer?.Stop();
+        StopFeeds();
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
         _trayIcon?.Dispose();
         Application.Current.Shutdown();
@@ -457,7 +560,7 @@ public partial class MainWindow : Window
 
     internal void Snapshot(string path)
     {
-        ShowWord(Demo());
+        ShowWord("demo", Demo());
         if (_cards.Count > 0)   // open the first hall, as a click would
             _cards[0].card.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = MouseLeftButtonUpEvent });
         var root = (FrameworkElement)Content;

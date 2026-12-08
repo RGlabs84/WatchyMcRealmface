@@ -37,7 +37,8 @@ sealed class Herald
             bool known = _seen.TryGetValue(s.Name, out var p);
             var now = new Seen { State = s.State, UpH = s.UpH, Warned = p?.Warned ?? false, Going = p?.Going ?? false };
             bool up = s.State == "active";
-            bool countdown = up && (s.Verdict.StartsWith("ready") || (s.Verdict.StartsWith("due") && s.Verdict.Contains("empty for")));
+            bool planned = up && s.RestartInMin is int;   // RebootyMcRealmface: a restart with warnings, players or not
+            bool countdown = planned || up && (s.Verdict.StartsWith("ready") || (s.Verdict.StartsWith("due") && s.Verdict.Contains("empty for")));
             bool newRun = up && p?.State == "active" && p.UpH is double was && s.UpH is double nowUp && nowUp + 0.02 < was;
 
             if (!known)
@@ -51,15 +52,16 @@ sealed class Herald
             {
                 now.Warned = true;
                 var m = Countdown.Match(s.Verdict);
-                string when = s.Verdict.StartsWith("ready") ? "as soon as its turn comes"
+                string when = planned ? $"in about {Math.Max(1, s.RestartInMin ?? 1)} min. Players on it are being warned in game"
+                    : s.Verdict.StartsWith("ready") ? "as soon as its turn comes"
                     : m.Success ? $"in about {Math.Max(1, int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) - int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture))} min, if the hall stays empty"
                     : "once the hall has been empty long enough";
-                notes.Add(new Note($"{s.Name} will restart soon", $"Its hall is empty and a restart is due. It restarts {when}.", false));
+                notes.Add(new Note($"{s.Name} will restart soon", (planned ? $"A restart is planned. It restarts {when}." : $"Its hall is empty and a restart is due. It restarts {when}."), false));
             }
             else if (!countdown && up && !s.Verdict.StartsWith("restart"))
                 now.Warned = false;   // someone joined, or it is no longer due: a later countdown is news again
 
-            if (!now.Going && (s.State is "deactivating" or "activating" || s.Verdict.StartsWith("restart")))
+            if (!now.Going && (s.State is "deactivating" or "activating" || s.Verdict.StartsWith("restarting")))
             {
                 now.Going = true;
                 notes.Add(new Note($"{s.Name} is restarting", "The world is being saved and the server started again.", false));
