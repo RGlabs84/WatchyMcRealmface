@@ -42,6 +42,10 @@ The feed loads the watcher's own server list and limits, so the two never disagr
 
 ## Install (Windows 10 or 11)
 
+**Microsoft Azure signed.** Every released `WatchyMcRealmface.exe` carries a code signature from Microsoft Azure Trusted Signing (signer "ross gilson", timestamped). To check it, right-click the exe, Properties, Digital Signatures. An exe without it did not come from this project's releases.
+
+The easy way: download the zip from the [latest release](https://github.com/RGlabs84/WatchyMcRealmface/releases/latest), unzip it, right-click `install.ps1`, Run with PowerShell. To build it yourself instead:
+
 You need:
 
 - the .NET 8 desktop runtime (or newer);
