@@ -1,5 +1,7 @@
 # Watchy McRealmface
 
+![Heimdall blowing the Gjallarhorn over a fjord at night](docs/banner.jpg)
+
 A small Windows widget that keeps an eye on self-hosted Valheim dedicated servers: which realms are up, how long they have run, how much memory they use, who is online, and when an automatic restart is coming. It has a Norse look: rune shields, braided borders and a longship.
 
 Its companion server mod, **RebootyMcRealmface**, covers rented servers (G-Portal and the like) where there is no SSH. It writes a status file the widget reads over FTP, and it brings a configurable restarter: uptime, memory, daily times, or on request, with in-game warnings in 10 languages.

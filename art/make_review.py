@@ -19,12 +19,29 @@ NAMES = {  # subject: (name, what it is for)
     "d-window-backdrop": ("Window backdrop", "behind the widget, under the cards (kept dark so the text stays readable)"),
 }
 CARRIED = {  # batch: [(from batch, subject, [seeds], name)]: earlier takes shown again because no verdict was saved for them
+    "batch4": [("batch2", "a-app-icon", [11], "The icon picked in batch 2, for comparison"),
+               ("batch3", "c-readme-banner", [11, 23, 37], "README banner, batch 3 (horn raised)"),
+               ("batch2", "c-readme-banner", [23, 37], "README banner, batch 2's two without a verdict")],
+    "batch3": [("batch2", "c-readme-banner", [23, 37], "Batch 2 README banner, the two without a verdict")],
     "batch2": [("batch1", "a-app-icon", [23, 37], "Batch 1 app icon, again"), ("batch1", "b-mod-icon", [23, 37], "Batch 1 mod icon, again"),
                ("batch1", "c-readme-banner", [11, 23], "Batch 1 README banner, again"), ("batch1", "d-window-backdrop", [11, 37], "Batch 1 backdrop, again")],
 }
 CARRIED_NOTE = "No verdict was saved for these on the batch 1 page (it may have been stale), so they are asked again here."
 
 BATCHES = {  # batch: (title, lede, {subject: (name, what it is for, quoting the owner's note it answers)})
+    "batch4": ("Watchy McRealmface: review all (icon redo and banner)",
+               "Everything still open, on one page. The app icon again, from your note: “i ment noodles as a reference, the icon i "
+               "picked doesnt really read at small scale”. Four ideas in NoodlesMcDoodles' comic style, three takes each, built to read at "
+               "16 to 32 px; every one is shown at 64, 32 and 16 px on dark and light. The batch 2 pick is beside them. Then the README "
+               "banners. For every take choose <b>Pick</b>, <b>Reject</b> or <b>Change</b>.",
+               {"a1-icon-spyglass-face": ("App icon idea 1: spyglass face", "A Viking face filling the frame, eye to a spyglass. Seen before publishing: strong large; at 16 px it turns into an orange blob with a grey top."),
+                "a2-icon-watch-eye": ("App icon idea 2: the watching eye", "One big eye under a horned helmet, its iris a radar ring with a heartbeat. Seen before publishing: reads best of the four at 16 and 32 px."),
+                "a3-icon-server-viking": ("App icon idea 3: Viking and server", "Closest to NoodlesMcDoodles: a Viking hugging a little server with a heartbeat. Seen before publishing: the funniest large, the busiest small."),
+                "a4-icon-helmet-heartbeat": ("App icon idea 4: helmet heartbeat", "The simplest: a horned helmet with a heartbeat line across it. Seen before publishing: reads well small; less character than the others. All takes have white corners outside the rounded square, which would be cut away.")}),
+    "batch3": ("Watchy McRealmface: art batch 3 (README banner)",
+               "The README banner again, from your note on batch 2's s11, drawn on the RTX 4070 (FLUX klein). Three new takes, and "
+               "batch 2's other two banners, which had no verdict. For every take choose <b>Pick</b>, <b>Reject</b> or <b>Change</b>.",
+               {"c-readme-banner": ("README banner", "Your note on batch 2 s11: “horn placement”. Now the horn is raised to his lips and blown, its bell to the sky. Seen before publishing: the horn reads clearly in all three, but it looks more like a brass trumpet than a curved animal horn.")}),
     "batch1": ("Watchy McRealmface: art batch 1",
                "The art for Watchy McRealmface and its server mod RebootyMcRealmface, drawn on the RTX 4070 (FLUX klein). "
                "Three takes each. For every take choose <b>Pick</b>, <b>Reject</b> or <b>Change</b>, and say what to change. "
@@ -69,7 +86,7 @@ def main(batch):
         frows = {r["subject"]: r for r in csv.DictReader(open(os.path.join(HERE, "concepts", frm, "prompts.tsv"), encoding="utf-8"), delimiter="	")}
         r = frows[subj]
         key = f"{frm[-1]}-{subj}"   # e.g. "1-a-app-icon": its own db docs, apart from this batch's
-        groups.append([key, title, CARRIED_NOTE, f"{r['width']}/{r['height']}", "icon" in subj, seeds])
+        groups.append([key, title, CARRIED_NOTE if "without" in title else "Shown again beside the new takes.", f"{r['width']}/{r['height']}", "icon" in subj, seeds])
         for sd in seeds:
             carried.append((os.path.join(fsrc, f"{subj}-s{sd}.png"), os.path.join(img, f"{key}-s{sd}.jpg"), os.path.join(fsrc, f"{subj}-s{sd}.json"), f"{key}-s{sd}"))
         rows.append({"subject": key, "prompt": r["prompt"], "width": r["width"], "height": r["height"]})
