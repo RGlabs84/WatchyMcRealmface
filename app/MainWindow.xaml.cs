@@ -331,9 +331,11 @@ public partial class MainWindow : Window
             Num(e, "players") is double n ? (int)Math.Clamp(n, 0, 9999) : null, who);
     }
 
+    internal static double? DemoClock;   // --snapshot --at: a fixed moment of the demo, for pictures
+
     static string Demo()
     {
-        double t = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        double t = DemoClock ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         double up = 7.2 + t % 600 / 600;
         int quiet = (int)(t / 20) % 30;
         return JsonSerializer.Serialize(new
@@ -525,12 +527,20 @@ public partial class MainWindow : Window
         if (w.Saved) Reconnect();
     }
 
-    static void OpenSettings()
+    void OpenSettings()
     {
+        // Write the settings out first, so the file is there to open even if it was deleted or never saved (owner, 2026-12-08:
+        // "clicking open the settings file leads to a does not exist").
+        _set.Save();
         // by full path, for the same reason as ssh.exe (see Feed.cs)
         string notepad = System.IO.Path.Combine(Environment.SystemDirectory, "notepad.exe");
         try { Process.Start(new ProcessStartInfo(notepad) { ArgumentList = { Settings.FilePath }, UseShellExecute = false }); }
-        catch (Win32Exception) { }
+        catch (Win32Exception)
+        {
+            // no Notepad: show the file in Explorer instead
+            try { Process.Start(new ProcessStartInfo(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { ArgumentList = { "/select," + Settings.FilePath }, UseShellExecute = false }); }
+            catch (Win32Exception) { }
+        }
     }
 
     ContextMenu BuildMenu()
@@ -639,11 +649,11 @@ public partial class MainWindow : Window
 
     // ---- the look check: draw the demo to a PNG without showing anything -----------------------------------------
 
-    internal void Snapshot(string path)
+    internal void Snapshot(string path, int open = 0)
     {
         ShowWord("demo", Demo());
-        if (_cards.Count > 0)   // open the first hall, as a click would
-            _cards[0].card.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = MouseLeftButtonUpEvent });
+        if (open >= 0 && open < _cards.Count)   // open that hall, as a click would (-1: none open)
+            _cards[open].card.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = MouseLeftButtonUpEvent });
         var root = (FrameworkElement)Content;
         root.Measure(new Size(Width, double.PositiveInfinity));
         root.Arrange(new Rect(0, 0, Width, root.DesiredSize.Height));

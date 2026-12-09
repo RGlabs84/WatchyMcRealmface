@@ -50,7 +50,13 @@ static class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         if (snap >= 0 && snap + 1 < args.Length)
         {
-            new MainWindow(new Settings(), demo: true, quiet: true).Snapshot(args[snap + 1]);
+            // --at <seconds>: a fixed moment of the demo (Emberfall's 90-second life: 0-29 counting down, 30-39 stopping, 40-44 starting)
+            // --open <n>: which hall is open (-1 none); --backdrop <key>: one of the backdrop pack's
+            string Arg(string name) { int i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : ""; }
+            if (double.TryParse(Arg("--at"), out double at)) MainWindow.DemoClock = 900000 * 90 + at;
+            var look = new Settings();
+            if (Arg("--backdrop").Length > 0) look.Backdrop = Arg("--backdrop");
+            new MainWindow(look, demo: true, quiet: true).Snapshot(args[snap + 1], int.TryParse(Arg("--open"), out int open) ? open : 0);
             return 0;
         }
         using var one = new Mutex(true, "WatchyMcRealmface.single", out bool first);
