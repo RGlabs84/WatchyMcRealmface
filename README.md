@@ -39,6 +39,10 @@ Its companion server mod, **RebootyMcRealmface**, covers rented servers (G-Porta
 </tr>
 </table>
 
+Add, edit and remove realms in the Realms window (right-click, **Realms**):
+
+<img src="docs/shots/app-05-realms-window.png" alt="The Realms window: a list with an SSH machine, an FTP realm and a Steam query realm, Add, Edit and Remove buttons, and the form for one realm" width="560">
+
 Windows notifications before, during and after a restart:
 
 <img src="docs/shots/app-06-notice-will-restart.png" alt="Windows notification: Emberfall will restart soon, in about 4 minutes if the hall stays empty" width="340">
