@@ -13,7 +13,7 @@
     <AssemblyName>WatchyMcRealmface</AssemblyName>
     <StartupObject>WatchyMcRealmface.Program</StartupObject>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.2.0</Version>
+    <Version>1.2.1</Version>
     <Product>Watchy McRealmface</Product>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
