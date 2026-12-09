@@ -42,6 +42,27 @@ static class Program
         }
         int sc = Array.IndexOf(args, "--settings-check");
         if (sc >= 0 && sc + 1 < args.Length) return Settings.Check(args[sc + 1]);
+        int qc = Array.IndexOf(args, "--quit-check");   // --quit-check <out.txt> hidden|shown: Exit works, also when the window was never opened
+        if (qc >= 0 && qc + 2 < args.Length)
+        {
+            bool show = args[qc + 2] == "shown";
+            string dir = Path.Combine(Path.GetTempPath(), "watchy-quit-check-" + Environment.ProcessId), what = $"quit, {(show ? "window shown" : "started in the tray and never opened")}";
+            Directory.CreateDirectory(dir);
+            Settings.PathForTest = Path.Combine(dir, "settings.json");
+            File.WriteAllText(Settings.FilePath, "{ \"Left\": 120, \"Top\": 80 }");
+            string err = "", said;
+            var qa = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var w = new MainWindow(Settings.Load(), demo: true, quiet: false);
+            if (show) w.Show();
+            qa.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => { try { w.Leave(); } catch (Exception e) { err = e.GetType().Name; qa.Shutdown(); } });
+            qa.Run();
+            var kept = Settings.Load();
+            bool good = err == "" && kept.Left == 120 && kept.Top == 80;
+            said = $"{(good ? "PASS" : "FAIL")}  {what}: {(err == "" ? "no error" : err)}, saved place {kept.Left},{kept.Top} (wanted 120,80)";
+            try { Directory.Delete(dir, true); } catch (IOException) { }
+            File.WriteAllLines(args[qc + 1], new[] { said });
+            return good ? 0 : 1;
+        }
         int rs = Array.IndexOf(args, "--realms-snapshot");   // draws the Realms window with made-up realms to a PNG (the look check)
         if (rs >= 0 && rs + 1 < args.Length)
         {

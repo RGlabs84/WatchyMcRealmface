@@ -10,6 +10,10 @@ Most of this needs the server side too (RebootyMcRealmface's status file, and th
   These are personal data: decide with the owner who may see them, and keep them off by default and out of any Steam
   rules (the rules are public).
 
+## Released in 1.3.2 (2026-12-09)
+
+- Exit no longer crashes when the app started in the tray and its window was never opened (`--quit-check` covers it).
+
 ## Released in 1.3.1 (2026-12-09)
 
 - `install.ps1` no longer turns on start with Windows: off by default, an update keeps the choice (`-Autostart` turns it on).

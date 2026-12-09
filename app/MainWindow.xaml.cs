@@ -464,6 +464,8 @@ public partial class MainWindow : Window
 
     void KeepPlace()
     {
+        // started in the tray and never opened: the window has no place yet (NaN), and the saved one still stands
+        if (!double.IsFinite(Left) || !double.IsFinite(Top)) return;
         _set.Left = Left;
         _set.Top = Top;
         _set.SaveOnly(nameof(Settings.Left), nameof(Settings.Top));
@@ -483,7 +485,7 @@ public partial class MainWindow : Window
         Hide();
     }
 
-    void Leave()
+    internal void Leave()
     {
         _leaving = true;
         KeepPlace();
