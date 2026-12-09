@@ -24,7 +24,7 @@ Its companion server mod, **RebootyMcRealmface**, covers rented servers (G-Porta
   - a realm is back up after a restart
   - a realm has stopped, or a restart failed
 - **Backdrop pack:** seven painted Norse backdrops (aurora fjord, longship, mead hall, runestones, world tree, mountain forge, Valhalla), or plain night. Right-click, Backdrop.
-- **Lives in the tray:** starts with Windows, hidden. Click the tray icon or the desktop shortcut to show it. The dot on the tray icon is green when all is well, ember when a restart is due, red when a realm has fallen, and grey when there is no word from the server.
+- **Lives in the tray.** It starts with Windows only if you turn that on (right-click, **Start with Windows**; off by default). Click the tray icon or the desktop shortcut to show it. The dot on the tray icon is green when all is well, ember when a restart is due, red when a realm has fallen, and grey when there is no word from the server.
 - **Light:** about 50 MB and well under 1% of one core on screen, less when hidden. It gets one short status line every 15 seconds and draws nothing in between.
 
 ## Screenshots
@@ -99,12 +99,13 @@ dotnet publish app\WatchyMcRealmface.csproj -c Release
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-`install.ps1` does four things:
+`install.ps1` does three things:
 
 1. copies the app to `%LOCALAPPDATA%\Programs\WatchyMcRealmface`;
 2. makes a desktop shortcut;
-3. turns on start with Windows (hidden in the tray);
-4. starts the app.
+3. starts the app in the tray.
+
+It does not make the app start with Windows. Turn that on from the right-click menu if you want it; an update keeps your choice.
 
 On the first run the **Realms** window opens (or right-click the widget or the tray icon and choose **Realms**). Press **Add** for each server:
 
@@ -124,7 +125,7 @@ Right-click the widget or the tray icon:
 - Hide to the tray / Show
 - Realms (add, edit, remove)
 - Always on top
-- Start with Windows (in the tray)
+- Start with Windows (in the tray; off by default)
 - Restart notifications
 - Reconnect now
 - Open the settings file
