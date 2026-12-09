@@ -237,7 +237,7 @@ sealed class RealmsWindow : Window
         _set.Host = _entries.FirstOrDefault(x => x.Kind == "ssh")?.Address ?? "";
         _set.Realms = _entries.Where(x => x.Kind != "ssh").Select(x => x.Realm).ToList();
         foreach (var r in _set.Realms) r.Protect();   // a typed password goes under Windows' protection before anything is written
-        _set.Save();
+        _set.SaveOnly(nameof(Settings.Host), nameof(Settings.Realms));   // what this window changes, and nothing else
         Saved = true;
         Close();
     }

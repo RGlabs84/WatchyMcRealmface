@@ -405,7 +405,7 @@ public partial class MainWindow : Window
     {
         _set.Left = Left;
         _set.Top = Top;
-        _set.Save();
+        _set.SaveOnly(nameof(Settings.Left), nameof(Settings.Top));
     }
 
     void ToggleShown()
@@ -451,7 +451,7 @@ public partial class MainWindow : Window
     void ChooseBackdrop(string key)
     {
         _set.Backdrop = key;
-        _set.Save();
+        _set.SaveOnly(nameof(Settings.Backdrop));
         ApplyBackdrop();
     }
 
@@ -500,13 +500,13 @@ public partial class MainWindow : Window
     void ToggleNotify()
     {
         _set.Notify = !_set.Notify;
-        _set.Save();
+        _set.SaveOnly(nameof(Settings.Notify));
     }
 
     void ToggleTopmost()
     {
         _set.Topmost = Topmost = !Topmost;
-        _set.Save();
+        _set.SaveOnly(nameof(Settings.Topmost));
     }
 
     bool _askedForRealms;
@@ -529,9 +529,9 @@ public partial class MainWindow : Window
 
     void OpenSettings()
     {
-        // Write the settings out first, so the file is there to open even if it was deleted or never saved (owner, 2026-12-08:
-        // "clicking open the settings file leads to a does not exist").
-        _set.Save();
+        // Make the file only if it is missing (owner, 2026-12-08: "clicking open the settings file leads to a does not exist");
+        // never write over one that is there: it may hold a hand edit the app has not read yet.
+        if (!System.IO.File.Exists(Settings.FilePath)) _set.Save();
         // by full path, for the same reason as ssh.exe (see Feed.cs)
         string notepad = System.IO.Path.Combine(Environment.SystemDirectory, "notepad.exe");
         try { Process.Start(new ProcessStartInfo(notepad) { ArgumentList = { Settings.FilePath }, UseShellExecute = false }); }

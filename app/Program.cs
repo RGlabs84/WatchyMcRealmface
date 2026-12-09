@@ -25,6 +25,8 @@ static class Program
         bool demo = Array.IndexOf(args, "--demo") >= 0, tray = Array.IndexOf(args, "--tray") >= 0;
         int test = Array.IndexOf(args, "--selftest");
         if (test >= 0 && test + 1 < args.Length) return Herald.SelfTest(args[test + 1]);
+        int sc = Array.IndexOf(args, "--settings-check");
+        if (sc >= 0 && sc + 1 < args.Length) return Settings.Check(args[sc + 1]);
         int rs = Array.IndexOf(args, "--realms-snapshot");   // draws the Realms window with made-up realms to a PNG (the look check)
         if (rs >= 0 && rs + 1 < args.Length)
         {
@@ -86,8 +88,37 @@ sealed class Settings
     public double? Left { get; set; }
     public double? Top { get; set; }
 
-    public static string FilePath => Path.Combine(
+    internal static string? PathForTest;   // --settings-check only
+    public static string FilePath => PathForTest ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WatchyMcRealmface", "settings.json");
+
+    // --settings-check <out.txt>: a hand edit made while the app runs survives the app's own saves. Exit 0 PASS, 1 FAIL.
+    public static int Check(string outPath)
+    {
+        var lines = new List<string>(); int fail = 0;
+        void Ok(bool ok, string what) { lines.Add((ok ? "PASS  " : "FAIL  ") + what); if (!ok) fail++; }
+        string dir = Path.Combine(Path.GetTempPath(), "watchy-settings-check-" + Environment.ProcessId);
+        Directory.CreateDirectory(dir);
+        PathForTest = Path.Combine(dir, "settings.json");
+        try
+        {
+            var app = Load();                                   // the app starts: no file yet, so it writes one with no host
+            Ok(File.Exists(FilePath) && app.Host == "", "a first start writes a file with no host");
+            File.WriteAllText(FilePath, File.ReadAllText(FilePath).Replace("\"Host\": \"\"", "\"Host\": \"watcher@192.0.2.10\""));   // the person edits it
+            app.Left = 120; app.Top = 80; app.SaveOnly(nameof(Left), nameof(Top));          // then moves the window
+            app.Notify = false; app.SaveOnly(nameof(Notify));                                // and turns notifications off
+            var now = Load();
+            Ok(now.Host == "watcher@192.0.2.10", $"the hand-typed host survives a window move and a toggle (host '{now.Host}')");
+            Ok(now.Left == 120 && now.Top == 80 && !now.Notify, "the move and the toggle are saved too");
+            File.WriteAllText(FilePath, "{ \"Host\": \"half-typed");                       // a file mid-edit that will not parse
+            app.SaveOnly(nameof(Left));
+            Ok(File.ReadAllText(FilePath) == "{ \"Host\": \"half-typed", "a file that will not parse is left alone");
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } PathForTest = null; }
+        lines.Add($"RESULT: {(fail == 0 ? "PASS" : "FAIL")}, {lines.Count - fail} of {lines.Count} settings checks");
+        File.WriteAllLines(outPath, lines);
+        return fail == 0 ? 0 : 1;
+    }
 
     // the host goes on ssh's command line: plain names only, and never something that could be read as an option
     public static bool HostOk(string h) => Regex.IsMatch(h ?? "", @"^[A-Za-z0-9_][A-Za-z0-9_.@-]{0,120}$");
@@ -97,7 +128,7 @@ sealed class Settings
         Settings s;
         // carried over from the app's first name (Heimdall's Watch), once
         string old = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HeimdallsWatch", "settings.json");
-        if (!File.Exists(FilePath) && File.Exists(old))
+        if (PathForTest == null && !File.Exists(FilePath) && File.Exists(old))
             try { Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!); File.Copy(old, FilePath); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         try { s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings(); }
@@ -112,6 +143,29 @@ sealed class Settings
         return s;
     }
 
+    // Write only the named settings, over what the file holds NOW: a hand edit made while the app runs (the host, the realms)
+    // is never written over by a window move or a menu toggle (owner, 2026-12-08: "now its overwritting itself").
+    // A file that will not parse is left alone: better a lost window position than a lost hand edit.
+    public void SaveOnly(params string[] names)
+    {
+        try
+        {
+            System.Text.Json.Nodes.JsonObject file;
+            if (File.Exists(FilePath))
+            {
+                try { file = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(FilePath)) as System.Text.Json.Nodes.JsonObject ?? new(); }
+                catch (JsonException) { return; }
+            }
+            else file = new();
+            var mine = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(this))!.AsObject();
+            foreach (var n in names) file[n] = mine[n]?.DeepClone();
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            File.WriteAllText(FilePath, file.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    // The whole file: only for a new file, and for passwords moved under Windows' protection at load.
     public void Save()
     {
         try
