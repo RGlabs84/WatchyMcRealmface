@@ -25,6 +25,21 @@ static class Program
         bool demo = Array.IndexOf(args, "--demo") >= 0, tray = Array.IndexOf(args, "--tray") >= 0;
         int test = Array.IndexOf(args, "--selftest");
         if (test >= 0 && test + 1 < args.Length) return Herald.SelfTest(args[test + 1]);
+        int cc = Array.IndexOf(args, "--copy-check");   // a player's name reaches the clipboard (what the copy icon calls); the clipboard is put back
+        if (cc >= 0 && cc + 1 < args.Length)
+        {
+            string? before = null;
+            try { if (Clipboard.ContainsText()) before = Clipboard.GetText(); } catch (System.Runtime.InteropServices.ExternalException) { }
+            const string name = "Ragnhild Æsadóttir 龍";
+            bool copied = HallCard.CopyText(name);
+            string got = "";
+            try { got = Clipboard.GetText(); } catch (System.Runtime.InteropServices.ExternalException) { }
+            bool ok = copied && got == name;
+            if (before != null) HallCard.CopyText(before);
+            File.WriteAllLines(args[cc + 1], new[] { (ok ? "PASS  " : "FAIL  ") + $"a name with accents and CJK reaches the clipboard as it is (got '{got}')",
+                $"RESULT: {(ok ? "PASS" : "FAIL")}, {(ok ? 1 : 0)} of 1 copy checks" });
+            return ok ? 0 : 1;
+        }
         int sc = Array.IndexOf(args, "--settings-check");
         if (sc >= 0 && sc + 1 < args.Length) return Settings.Check(args[sc + 1]);
         int rs = Array.IndexOf(args, "--realms-snapshot");   // draws the Realms window with made-up realms to a PNG (the look check)

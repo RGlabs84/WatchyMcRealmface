@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -254,17 +255,64 @@ sealed class HallCard : Border
             {
                 var row = new Grid { Margin = new Thickness(2, 3, 0, 3) };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition());
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.Children.Add(new Rectangle { Width = 6, Height = 6, Fill = Ink.Gold, RenderTransformOrigin = new Point(.5, .5), RenderTransform = new RotateTransform(45), Margin = new Thickness(2, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center });
-                var name = new TextBlock { Text = p.Name, Foreground = Ink.Bone, FontSize = 13.5, TextTrimming = TextTrimming.CharacterEllipsis };
+                var name = new TextBlock { Text = p.Name, Foreground = Ink.Bone, FontSize = 13.5, MaxWidth = 210, TextTrimming = TextTrimming.CharacterEllipsis };
                 Grid.SetColumn(name, 1);
                 row.Children.Add(name);
+                var copy = CopyButton(p.Name);
+                Grid.SetColumn(copy, 2);
+                row.Children.Add(copy);
                 var via = new TextBlock { Text = p.Platform, Foreground = Ink.Mist, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
-                Grid.SetColumn(via, 2);
+                Grid.SetColumn(via, 4);
                 row.Children.Add(via);
                 _who.Children.Add(row);
             }
+    }
+
+    // The little copy icon beside a player's name (owner, 2026-12-08: "a copy icon next to the name for easy cut and paste").
+    // A click puts the name on the clipboard and shows a tick for a moment; it never opens or closes the hall.
+    const string CopyGlyph = "", DoneGlyph = "";   // Segoe Fluent Icons / Segoe MDL2 Assets: Copy, CheckMark
+    static FrameworkElement CopyButton(string text)
+    {
+        var glyph = new TextBlock
+        {
+            Text = CopyGlyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 12,
+            Foreground = Ink.Mist, VerticalAlignment = VerticalAlignment.Center,
+        };
+        var box = new Border
+        {
+            Child = glyph, Background = Brushes.Transparent, Padding = new Thickness(5, 2, 5, 2), Margin = new Thickness(4, 0, 0, 0),
+            Cursor = Cursors.Hand, ToolTip = "Copy the name", VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(box, "Copy " + text);
+        box.MouseEnter += (_, _) => { if (glyph.Text == CopyGlyph) glyph.Foreground = Ink.Gold; };
+        box.MouseLeave += (_, _) => { if (glyph.Text == CopyGlyph) glyph.Foreground = Ink.Mist; };
+        box.MouseLeftButtonDown += (_, e) => e.Handled = true;   // the card toggles on a click: this click is the icon's alone
+        box.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            if (!CopyText(text)) { box.ToolTip = "The clipboard is busy: try again"; return; }
+            glyph.Text = DoneGlyph; glyph.Foreground = Ink.Gold; box.ToolTip = "Copied";
+            var back = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+            back.Tick += (_, _) => { back.Stop(); glyph.Text = CopyGlyph; glyph.Foreground = box.IsMouseOver ? Ink.Gold : Ink.Mist; box.ToolTip = "Copy the name"; };
+            back.Start();
+        };
+        return box;
+    }
+
+    // Another program may hold the clipboard for a moment: try a few times, then give up quietly.
+    internal static bool CopyText(string text)
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            try { Clipboard.SetDataObject(text, true); return true; }
+            catch (System.Runtime.InteropServices.ExternalException) { System.Threading.Thread.Sleep(40); }
+        }
+        return false;
     }
 
     static TextBlock Note(string text) => new() { Text = text, Foreground = Ink.Mist, FontSize = 12.5, FontStyle = FontStyles.Italic, Margin = new Thickness(2, 2, 0, 2) };
