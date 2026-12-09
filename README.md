@@ -26,6 +26,23 @@ Its companion server mod, **RebootyMcRealmface**, covers rented servers (G-Porta
 - **Lives in the tray:** starts with Windows, hidden. Click the tray icon or the desktop shortcut to show it. The dot on the tray icon is green when all is well, ember when a restart is due, red when a realm has fallen, and grey when there is no word from the server.
 - **Light:** about 50 MB and well under 1% of one core on screen, less when hidden. It gets one short status line every 15 seconds and draws nothing in between.
 
+## Screenshots
+
+<table>
+<tr>
+<td width="50%"><img src="docs/shots/app-01-players-online.png" alt="Three realm cards: Ironvale open with two players listed, live uptime and memory bars, and the restart rule under them"><br><em>Who is in each hall, with live uptime and memory.</em></td>
+<td width="50%"><img src="docs/shots/app-02-restart-countdown.png" alt="Frostmere and Emberfall marked restart due, empty, counting down to the restart"><br><em>Restart due: the hall is empty, and the countdown runs.</em></td>
+</tr>
+</table>
+
+Windows notifications before, during and after a restart:
+
+<img src="docs/shots/app-06-notice-will-restart.png" alt="Windows notification: Emberfall will restart soon, in about 4 minutes if the hall stays empty" width="340">
+<img src="docs/shots/app-07-notice-restarting.png" alt="Windows notification: Emberfall is restarting, the world is being saved" width="340">
+<img src="docs/shots/app-08-notice-back-up.png" alt="Windows notification: Emberfall is back up, the restart is complete" width="340">
+
+The realm names are made up.
+
 ## How it works
 
 The app opens one SSH connection to the machine that runs the servers. It sends the feed script (`server/watchy-feed.py`, built into the exe) to `python3` there, and gets one JSON line back per beat. Nothing is installed on the server and no port is opened. When the app closes, the connection and the script end with it.
