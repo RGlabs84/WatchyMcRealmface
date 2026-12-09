@@ -25,6 +25,8 @@ static class Program
         bool demo = Array.IndexOf(args, "--demo") >= 0, tray = Array.IndexOf(args, "--tray") >= 0;
         int test = Array.IndexOf(args, "--selftest");
         if (test >= 0 && test + 1 < args.Length) return Herald.SelfTest(args[test + 1]);
+        int check = Array.IndexOf(args, "--check-sources");   // a test switch: see SourceCheck.cs
+        if (check >= 0 && check + 2 < args.Length) return SourceCheck.Run(args, check);
         int snap = Array.IndexOf(args, "--snapshot");
         // Drawn by the CPU, not the graphics card. For a small window that changes a few times a minute this costs
         // nothing to speak of, and it avoids the graphics driver's memory inside this process (measured 2026-12-07:
