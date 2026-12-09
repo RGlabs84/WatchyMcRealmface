@@ -22,6 +22,11 @@ record Server(string Name, string State, string Verdict, double? UpH, double? Me
     public double? MemPeak { get; init; }       // live: the most memory this run has held (GB)
     public int? RestartInMin { get; init; }    // a restart is planned (RebootyMcRealmface), minutes to go
     public string Source { get; init; } = "";  // which source it came from (ISource.Key)
+    public string Plan { get; init; } = "";    // "restart" or "shutdown" while one is planned or running (RebootyMcRealmface 0.2.0)
+    public string Version { get; init; } = ""; // the mod's version
+    public IReadOnlyList<string> Can { get; init; } = Array.Empty<string>();   // what may be asked of it: restart, shutdown, settings
+    public IReadOnlyList<Dial> Dials { get; init; } = Array.Empty<Dial>();
+    public Answer? Answer { get; init; }
 }
 enum Mood { Ok, Warn, Bad, Dim }
 
@@ -56,7 +61,7 @@ static class Ink
         string v = s.Verdict;
         if (s.State == "active")
         {
-            if (v.StartsWith("planned") || s.RestartInMin != null) return (Mood.Warn, "Restart planned");
+            if (v.StartsWith("planned") || s.RestartInMin != null) return (Mood.Warn, s.Plan == "shutdown" ? "Shutdown planned" : "Restart planned");
             if (v.StartsWith("restart")) return (Mood.Warn, "Just restarted");
             if (v.StartsWith("ready")) return (Mood.Warn, "Restart ready");
             if (v.StartsWith("due")) return (Mood.Warn, "Restart due");
@@ -158,6 +163,8 @@ sealed class HallCard : Border
     Server? _shown;
 
     public bool Open { get; private set; }
+    public Action? Manage { get; set; }   // opens the realm's control window; only a realm that can be asked for things has one
+    readonly Border _manage = new() { Background = Brushes.Transparent, BorderBrush = Ink.GoldDim, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(9, 4, 9, 4), VerticalAlignment = VerticalAlignment.Top, Cursor = Cursors.Hand, ToolTip = "Settings, reboot, shut down" };
 
     public HallCard(string name, bool open)
     {
@@ -181,9 +188,20 @@ sealed class HallCard : Border
         var title = new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Center,
-            Children = { new TextBlock { Text = name, FontSize = 16.5, FontWeight = FontWeights.SemiBold, Foreground = Ink.Bone }, stateRow },
+            Children = { new TextBlock { Text = name, FontSize = 16.5, FontWeight = FontWeights.SemiBold, Foreground = Ink.Bone, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = name }, stateRow },
         };
-        var head = new StackPanel { Orientation = Orientation.Horizontal, Children = { shield, title } };
+        _manage.Child = new TextBlock { Text = "Manage", Foreground = Ink.Gold, FontSize = 12.5 };
+        AutomationProperties.SetName(_manage, "Manage " + name);
+        _manage.MouseEnter += (_, _) => _manage.Background = Ink.Pit;
+        _manage.MouseLeave += (_, _) => _manage.Background = Brushes.Transparent;
+        _manage.MouseLeftButtonDown += (_, e) => e.Handled = true;   // this click is the button's alone, not the card's
+        _manage.MouseLeftButtonUp += (_, e) => { e.Handled = true; Manage?.Invoke(); };
+        var head = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(_manage, Dock.Right);
+        DockPanel.SetDock(shield, Dock.Left);
+        head.Children.Add(_manage);
+        head.Children.Add(shield);
+        head.Children.Add(title);
 
         _folkRow.Children.Add(_folk);
         _folkRow.Children.Add(_chevron);
@@ -207,6 +225,7 @@ sealed class HallCard : Border
         var (mood, label) = Ink.Read(s);
         var tone = Ink.Tone(mood);
         bool up = s.State == "active";
+        _manage.Visibility = Manage != null ? Visibility.Visible : Visibility.Collapsed;
         _strip.Background = tone;
         _gem.Fill = tone;
         _state.Foreground = tone;

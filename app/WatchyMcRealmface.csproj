@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Watchy McRealmface: a small native Windows widget for the Valheim servers on TheWall. WPF, no browser engine.
+  <!-- Watchy McRealmface: a small native Windows widget for Valheim dedicated servers. WPF, no browser engine.
        Build: dotnet publish app\WatchyMcRealmface.csproj -c Release   (then install.ps1 in the folder above) -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -13,7 +13,7 @@
     <AssemblyName>WatchyMcRealmface</AssemblyName>
     <StartupObject>WatchyMcRealmface.Program</StartupObject>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.2.2</Version>
+    <Version>1.3.0</Version>
     <Product>Watchy McRealmface</Product>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

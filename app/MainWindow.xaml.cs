@@ -104,6 +104,7 @@ public partial class MainWindow : Window
         {
             if (r.Address.Length == 0) continue;
             if (r.Kind.Equals("ftp", StringComparison.OrdinalIgnoreCase)) _sources.Add(new FtpSource(r, _set.BeatSec));
+            else if (r.Kind.Equals("lan", StringComparison.OrdinalIgnoreCase)) _sources.Add(new LanSource(r, _set.BeatSec));
             else if (r.Kind.Equals("a2s", StringComparison.OrdinalIgnoreCase)) _sources.Add(new A2sSource(r, _set.BeatSec));
         }
         if (_sources.Count == 0)
@@ -153,7 +154,7 @@ public partial class MainWindow : Window
             if (root.TryGetProperty("servers", out var list) && list.ValueKind == JsonValueKind.Array)
                 foreach (var e in list.EnumerateArray())
                     if (e.ValueKind == JsonValueKind.Object && set.Servers.Count < MaxHalls)
-                        set.Servers.Add(ReadServer(e) with { UpMax = set.Up, MemMax = set.Mem, IdleMin = set.Idle, MemPeak = Num(e, "memPeakGB"), Source = key });
+                        set.Servers.Add(ReadServer(e) with { UpMax = set.Up, MemMax = set.Mem, IdleMin = set.Idle, MemPeak = Num(e, "memPeakGB"), Source = key, Version = Cut(Str(root, "version"), 20) });
             set.At = DateTime.TryParse(Str(root, "at"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) ? at.ToLocalTime() : DateTime.Now;
             _realms[key] = set;
         }
@@ -194,13 +195,20 @@ public partial class MainWindow : Window
             {
                 var card = new HallCard(s.Name, open.Contains(s.Name));
                 var src = _sources.FirstOrDefault(x => x.Key == s.Source);
-                if (src is { CanRestart: true }) card.ContextMenu = RestartMenu(src, s.Name);
+                if (src is { CanRestart: true })
+                {
+                    card.ContextMenu = RestartMenu(src, s.Name);
+                    card.Manage = () => OpenControl(src, s.Name);
+                }
                 _cards.Add((s.Name, card));
                 Halls.Children.Add(card);
             }
         }
         for (int i = 0; i < servers.Count; i++) _cards[i].card.Update(servers[i], servers[i].UpMax, servers[i].MemMax);
         foreach (var note in _herald.Look(servers)) Announce(note);
+        _shown = servers;
+        foreach (var win in _controls.ToList())
+            if (servers.FirstOrDefault(s => s.Source == win.SourceKey) is Server mine) win.Update(mine); else win.Close();   // the realm was removed
 
         var live = _realms.Where(kv => SourceOrder().Contains(kv.Key) && !kv.Value.Lost).Select(kv => kv.Value).ToList();
         if (live.Count == 0)
@@ -247,28 +255,50 @@ public partial class MainWindow : Window
             $"Watchy McRealmface: {standing}/{servers.Count} standing, {folk} in the halls");
     }
 
-    // Right-click a realm that runs RebootyMcRealmface (read over FTP): ask it to restart. The mod decides and warns its
-    // players itself; this only drops its request file, with the same FTP login that reads the status.
+    // One control window per realm: its settings, its Discord webhook, reboot and shut down (ControlWindow.cs).
+    readonly List<ControlWindow> _controls = new();
+    List<Server> _shown = new();
+
+    void OpenControl(ISource src, string name)
+    {
+        if (_controls.FirstOrDefault(c => c.SourceKey == src.Key) is ControlWindow open) { open.Activate(); return; }
+        if (_shown.FirstOrDefault(s => s.Source == src.Key) is not Server s) return;
+        var w = new ControlWindow(src, s, Announce) { Topmost = Topmost };
+        _controls.Add(w);
+        w.Closed += (_, _) => _controls.Remove(w);
+        w.Update(s);
+        w.Show();
+    }
+
+    // Right-click a realm that runs RebootyMcRealmface (read over FTP or from a folder): ask it to restart. The mod decides and warns
+    // its players itself; this only drops its request file, the same way the status is read.
     ContextMenu RestartMenu(ISource src, string name)
     {
         var menu = new ContextMenu();
-        void Add(string text, Func<Task<string>> act, string? confirm = null)
+        void Add(string text, Func<Task<string>> act)
         {
             var item = new MenuItem { Header = text };
             item.Click += async (_, _) =>
             {
-                if (confirm != null && MessageBox.Show(this, confirm, "Watchy McRealmface", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+                if (_shown.FirstOrDefault(s => s.Source == src.Key)?.State != "active")
+                {   // a request left for a server that is down would be acted on at its next start
+                    Announce(new Herald.Note($"{name}: request not sent", "There is no word from this server, so nothing is asked of it.", true));
+                    return;
+                }
                 string why = await act();
                 Announce(new Herald.Note(why.Length == 0 ? $"{name}: request sent" : $"{name}: request not sent",
                     why.Length == 0 ? "The server picks it up within a few seconds and warns its players." : why, why.Length > 0));
             };
             menu.Items.Add(item);
         }
+        var manage = new MenuItem { Header = $"Manage {name}: settings, reboot, shut down…" };
+        manage.Click += (_, _) => OpenControl(src, name);
+        menu.Items.Add(manage);
+        menu.Items.Add(new Separator());
         Add($"Restart {name} in 10 min (players warned)", () => src.RequestRestart(10));
         Add($"Restart {name} in 1 min", () => src.RequestRestart(1));
-        Add($"Restart {name} now", () => src.RequestRestart(0), $"Restart {name} now? Anyone on it is dropped after a short warning (the world is saved first).");
         menu.Items.Add(new Separator());
-        Add("Call off a planned restart", src.CancelRestart);
+        Add("Call off a planned restart or shutdown", src.CancelRestart);
         return menu;
     }
 
@@ -318,7 +348,7 @@ public partial class MainWindow : Window
     static double? Num(JsonElement e, string key) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
 
-    static Server ReadServer(JsonElement e)
+    internal static Server ReadServer(JsonElement e)
     {
         List<Player>? who = null;
         if (e.TryGetProperty("who", out var w) && w.ValueKind == JsonValueKind.Array)
@@ -328,8 +358,39 @@ public partial class MainWindow : Window
                 if (who.Count < MaxWho) who.Add(new Player(Cut(Str(p, "name"), 40), Cut(Str(p, "platform"), 12)));
         }
         return new Server(Cut(Str(e, "name"), 40), Cut(Str(e, "state"), 20), Cut(Str(e, "verdict"), 300), Num(e, "upH"), Num(e, "memGB"),
-            Num(e, "players") is double n ? (int)Math.Clamp(n, 0, 9999) : null, who);
+            Num(e, "players") is double n ? (int)Math.Clamp(n, 0, 9999) : null, who)
+        {
+            RestartInMin = Num(e, "restartInMin") is double m ? (int)Math.Clamp(m, 0, 9999) : null,
+            Plan = Str(e, "plan") is "shutdown" or "restart" ? Str(e, "plan") : "",
+            Can = Texts(e, "can", 8, 20), Dials = ReadDials(e), Answer = ReadAnswer(e),
+        };
     }
+
+    static List<string> Texts(JsonElement e, string key, int most, int length)
+    {
+        var list = new List<string>();
+        if (e.ValueKind == JsonValueKind.Object && e.TryGetProperty(key, out var a) && a.ValueKind == JsonValueKind.Array)
+            foreach (var t in a.EnumerateArray())
+                if (t.ValueKind == JsonValueKind.String && list.Count < most) list.Add(Cut(t.GetString() ?? "", length));
+        return list;
+    }
+
+    static List<Dial> ReadDials(JsonElement e)
+    {
+        var list = new List<Dial>();
+        if (e.TryGetProperty("settings", out var a) && a.ValueKind == JsonValueKind.Array)
+            foreach (var d in a.EnumerateArray())
+            {
+                string key = Str(d, "key");
+                if (list.Count < 40 && key.Length is > 0 and <= 60 && key.All(char.IsAsciiLetterOrDigit) && list.All(x => x.Key != key))
+                    list.Add(new Dial(key, Cut(Str(d, "type"), 12), Cut(Str(d, "value"), 200), Num(d, "min"), Num(d, "max"), Cut(Str(d, "help"), 600)));
+            }
+        return list;
+    }
+
+    static Answer? ReadAnswer(JsonElement e) =>
+        e.TryGetProperty("settingsResult", out var r) && r.ValueKind == JsonValueKind.Object
+            ? new Answer(Cut(Str(r, "id"), 40), r.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True, Texts(r, "changed", 40, 200), Texts(r, "refused", 40, 200)) : null;
 
     internal static double? DemoClock;   // --snapshot --at: a fixed moment of the demo, for pictures
 

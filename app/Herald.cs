@@ -14,6 +14,7 @@ namespace WatchyMcRealmface;
 //                         quick to be seen, this one says "restarted" instead.
 //   "has stopped"         it went from running to stopped or failed, outside a restart.
 //   "did not come back"   a restart ended with the service failed.
+//   "will shut down", "is shutting down"   the same two moments for a shutdown somebody asked for (RebootyMcRealmface 0.2.0).
 // The first word after the app starts only sets the baseline: nothing is announced for what was already so.
 sealed class Herald
 {
@@ -56,15 +57,19 @@ sealed class Herald
                     : s.Verdict.StartsWith("ready") ? "as soon as its turn comes"
                     : m.Success ? $"in about {Math.Max(1, int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) - int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture))} min, if the hall stays empty"
                     : "once the hall has been empty long enough";
-                notes.Add(new Note($"{s.Name} will restart soon", (planned ? $"A restart is planned. It restarts {when}." : $"Its hall is empty and a restart is due. It restarts {when}."), false));
+                if (planned && s.Plan == "shutdown")
+                    notes.Add(new Note($"{s.Name} will shut down", $"A shutdown was asked for, in about {Math.Max(1, s.RestartInMin ?? 1)} min. Players on it are being warned in game.", false));
+                else notes.Add(new Note($"{s.Name} will restart soon", (planned ? $"A restart is planned. It restarts {when}." : $"Its hall is empty and a restart is due. It restarts {when}."), false));
             }
             else if (!countdown && up && !s.Verdict.StartsWith("restart"))
                 now.Warned = false;   // someone joined, or it is no longer due: a later countdown is news again
 
-            if (!now.Going && (s.State is "deactivating" or "activating" || s.Verdict.StartsWith("restarting")))
+            if (!now.Going && (s.State is "deactivating" or "activating" || s.Verdict.StartsWith("restarting") || s.Verdict.StartsWith("shutting down")))
             {
                 now.Going = true;
-                notes.Add(new Note($"{s.Name} is restarting", "The world is being saved and the server started again.", false));
+                notes.Add(s.Plan == "shutdown"
+                    ? new Note($"{s.Name} is shutting down", "The world is being saved. The server stays down until it is started on its own machine.", false)
+                    : new Note($"{s.Name} is restarting", "The world is being saved and the server started again.", false));
             }
             else if (p!.State == "active" && s.State is "inactive" or "failed" && !now.Going)
             {
@@ -112,6 +117,13 @@ sealed class Herald
             ("stopped by hand, then started", new[] { S("active", 4, "not due"), S("inactive", null, "not running (inactive): left alone"), S("inactive", null, ""), S("active", 0.01, "not due") },
                 new[] { "Hall has stopped", "Hall is back up" }),
             ("failed restart", new[] { S("active", 12.5, "due"), S("deactivating", null, ""), S("failed", null, "") }, new[] { "Hall is restarting", "Hall did not come back" }),
+            ("planned shutdown: said as a shutdown, twice",
+                new[] { S("active", 5, "not due"), S("active", 5.1, "planned shutdown at 12:00 (in 5 min): requested by the admin") with { Plan = "shutdown", RestartInMin = 5 },
+                        S("deactivating", 5.2, "shutting down now: requested by the admin") with { Plan = "shutdown" } },
+                new[] { "Hall will shut down|in about 5 min", "Hall is shutting down|stays down" }),
+            ("planned restart with minutes: warned once",
+                new[] { S("active", 5, "not due"), S("active", 5.1, "planned restart at 12:00 (in 10 min)") with { Plan = "restart", RestartInMin = 10 }, S("active", 5.2, "planned restart at 12:00 (in 4 min)") with { Plan = "restart", RestartInMin = 4 } },
+                new[] { "Hall will restart soon|in about 10 min" }),
             ("stopped hall stays quiet", new[] { S("inactive", null, ""), S("inactive", null, "") }, Array.Empty<string>()),
         };
         int ok = 0;

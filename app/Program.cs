@@ -53,6 +53,22 @@ static class Program
             RealmsWindow.Snapshot(sample, args[rs + 1]);
             return 0;
         }
+        int cs = Array.IndexOf(args, "--control-snapshot");   // draws the control window and both questions from a status file, to <out>, <out>-reboot, <out>-shutdown
+        if (cs >= 0 && cs + 2 < args.Length)
+        {
+            RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+            _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            using var d = System.Text.Json.JsonDocument.Parse(File.ReadAllText(args[cs + 1]));
+            var s = MainWindow.ReadServer(d.RootElement.GetProperty("servers")[0]);
+            string stem = args[cs + 2].EndsWith(".png") ? args[cs + 2][..^4] : args[cs + 2];
+            ControlWindow.Picture(new ControlWindow(new LanSource(new RealmSetting { Kind = "lan", Address = @"Z:\Demo" }, 15), s, _ => { }), stem + ".png");
+            AskWindow.Snapshot(s, false, stem + "-reboot.png");
+            var card = new HallCard(s.Name, true) { Manage = () => { }, Margin = new Thickness(12) };
+            card.Update(s, 48, 12);
+            ControlWindow.Picture(new Window { Width = 384, Content = card, FontFamily = new FontFamily("Palatino Linotype, Book Antiqua, Georgia, Segoe UI") }, stem + "-card.png");
+            AskWindow.Snapshot(s, true, stem + "-shutdown.png");
+            return 0;
+        }
         int check = Array.IndexOf(args, "--check-sources");   // a test switch: see SourceCheck.cs
         if (check >= 0 && check + 2 < args.Length) return SourceCheck.Run(args, check);
         int snap = Array.IndexOf(args, "--snapshot");

@@ -23,7 +23,7 @@ sealed class RealmsWindow : Window
     readonly PasswordBox _password = new() { Height = 28, FontSize = 13.5, Background = Ink.Pit, Foreground = Ink.Bone, BorderBrush = Ink.Iron, CaretBrush = Ink.Bone };
     readonly CheckBox _tls = new() { Content = "Use FTPS (TLS). Turn off only for a host without it", Foreground = Ink.Mist, IsChecked = true, Margin = new Thickness(0, 6, 0, 0) };
     readonly TextBlock _hint = new() { Foreground = Ink.Mist, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8) };
-    readonly StackPanel _ftpOnly = new();
+    readonly StackPanel _ftpOnly = new(), _statusFile = new();
     readonly TextBlock _error = new() { Foreground = Ink.Ember, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
     readonly List<Entry> _entries = new();
     Entry? _editing;
@@ -31,13 +31,14 @@ sealed class RealmsWindow : Window
 
     sealed class Entry
     {
-        public string Kind = "ftp";       // ssh, ftp, a2s
+        public string Kind = "ftp";       // ssh, ftp, lan, a2s
         public RealmSetting Realm = new();
         public string Address = "";        // for ssh: the host
         public override string ToString() => Kind switch
         {
             "ssh" => $"SSH     {Address}   (every realm on that machine)",
             "ftp" => $"FTP     {(Realm.Name.Length > 0 ? Realm.Name + "   " : "")}{Realm.Address}{Realm.Path}",
+            "lan" => $"Folder  {(Realm.Name.Length > 0 ? Realm.Name + "   " : "")}{Realm.Address}",
             _ => $"Steam   {(Realm.Name.Length > 0 ? Realm.Name + "   " : "")}{Realm.Address}",
         };
     }
@@ -73,7 +74,7 @@ sealed class RealmsWindow : Window
         FontFamily = new FontFamily("Palatino Linotype, Book Antiqua, Georgia, Segoe UI");
 
         if (_set.Host.Length > 0) _entries.Add(new Entry { Kind = "ssh", Address = _set.Host });
-        foreach (var r in _set.Realms) _entries.Add(new Entry { Kind = r.Kind.ToLowerInvariant() == "a2s" ? "a2s" : "ftp", Realm = Copy(r) });
+        foreach (var r in _set.Realms) _entries.Add(new Entry { Kind = r.Kind.ToLowerInvariant() is "a2s" or "lan" ? r.Kind.ToLowerInvariant() : "ftp", Realm = Copy(r) });
 
         var root = new StackPanel { Margin = new Thickness(18) };
         root.Children.Add(new TextBlock { Text = "Your realms", FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = Ink.Gold });
@@ -88,6 +89,7 @@ sealed class RealmsWindow : Window
         // the form for one realm
         var form = new StackPanel { Background = Ink.Slab };
         _kind.Items.Add(new ComboBoxItem { Content = "FTP: a server running RebootyMcRealmface", Tag = "ftp" });
+        _kind.Items.Add(new ComboBoxItem { Content = "Folder: a server on your network running RebootyMcRealmface", Tag = "lan" });
         _kind.Items.Add(new ComboBoxItem { Content = "Steam query: a Steam-only server", Tag = "a2s" });
         _kind.Items.Add(new ComboBoxItem { Content = "SSH: your own machine", Tag = "ssh" });
         _kind.SelectionChanged += (_, _) => ShowKind();
@@ -97,9 +99,10 @@ sealed class RealmsWindow : Window
         form.Children.Add(Row("Address", _address, "host:port"));
         _ftpOnly.Children.Add(Row("FTP user", _user));
         _ftpOnly.Children.Add(Row("Password", _password, "kept with Windows' protection; leave empty to keep the saved one"));
-        _ftpOnly.Children.Add(Row("Status file", _path));
         _ftpOnly.Children.Add(_tls);
         form.Children.Add(_ftpOnly);
+        _statusFile.Children.Add(Row("Status file", _path, "under the server's folder; the default is where the mod writes it"));
+        form.Children.Add(_statusFile);
         var formButtons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
         formButtons.Children.Add(Btn("Keep this realm", Apply));
         formButtons.Children.Add(Btn("Clear", () => Edit(null)));
@@ -153,10 +156,12 @@ sealed class RealmsWindow : Window
     {
         string k = (_kind.SelectedItem as ComboBoxItem)?.Tag as string ?? "ftp";
         _ftpOnly.Visibility = k == "ftp" ? Visibility.Visible : Visibility.Collapsed;
+        _statusFile.Visibility = k is "ftp" or "lan" ? Visibility.Visible : Visibility.Collapsed;
         _name.IsEnabled = k != "ssh";
         _hint.Text = k switch
         {
             "ftp" => "Needs RebootyMcRealmface on the server. Use the FTP login your host gives you. The address is usually the host's FTP name with :21.",
+            "lan" => "Needs RebootyMcRealmface on the server. The address is the server's own folder as this PC opens it: a mapped drive (Z:\\MyServer) or a share (\\\\nas\\share\\MyServer). Windows' own login to it is used; Watchy can ask the mod for a restart through it.",
             "a2s" => "Any Steam-only Valheim server. The address is the server's address and its query port, the game port + 1 (for example 2457). Crossplay servers answer no Steam query: use FTP for them.",
             _ => "Your own Linux machine running the servers and the idle-restart watcher: user@address, with an SSH key this PC can use. One machine only.",
         };
@@ -196,12 +201,17 @@ sealed class RealmsWindow : Window
             int colon = address.LastIndexOf(':');
             bool portOk = colon > 0 && int.TryParse(address[(colon + 1)..], out int port) && port > 0 && port < 65536;
             if (kind == "a2s" && !portOk) { _error.Text = "A Steam query address needs host:queryport (the game port + 1)."; return; }
+            if (kind == "lan" && !(address.StartsWith(@"\\", StringComparison.Ordinal) || (address.Length >= 3 && char.IsAsciiLetter(address[0]) && address[1] == ':' && address[2] is '\\' or '/')))
+            {
+                _error.Text = @"Give the server's folder as this PC opens it: Z:\MyServer or \\nas\share\MyServer."; return;
+            }
             if (kind == "ftp" && address.Length == 0) { _error.Text = "Give the FTP host (host or host:port)."; return; }
             if (kind == "ftp" && _user.Text.Trim().Length == 0) { _error.Text = "Give the FTP user."; return; }
             var e = _editing ?? new Entry { Kind = kind, Realm = new RealmSetting { Kind = kind } };
             e.Realm.Kind = kind;
             e.Realm.Name = _name.Text.Trim();
             e.Realm.Address = address;
+            if (kind == "lan") e.Realm.Path = _path.Text.Trim().Length > 0 ? _path.Text.Trim() : new RealmSetting().Path;
             if (kind == "ftp")
             {
                 e.Realm.User = _user.Text.Trim();

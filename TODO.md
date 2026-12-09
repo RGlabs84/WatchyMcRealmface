@@ -10,7 +10,8 @@ Most of this needs the server side too (RebootyMcRealmface's status file, and th
   These are personal data: decide with the owner who may see them, and keep them off by default and out of any Steam
   rules (the rules are public).
 
-## Since the last public release (1.2.1)
+## Released in 1.3.0 (2026-12-09)
 
-- 1.2.2 (local only, installed on the owner's PC): a copy icon beside each player's name copies it to the clipboard.
-  Goes out with the next public release.
+- The **Manage** window per realm: restart rules, Discord webhook, Reboot now and Shut down with "Are you sure?" (needs RebootyMcRealmface 0.2.0).
+- The **Folder** realm for a server on your own network.
+- A copy icon beside each player's name.

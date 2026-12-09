@@ -25,16 +25,18 @@ interface ISource
     void Stop();
     Task<string> RequestRestart(int minutes);   // "" on success, else why not
     Task<string> CancelRestart();
+    // leaves one of RebootyMcRealmface's request files beside its status file ("" on success, else why not)
+    Task<string> Drop(string file, string body) => Task.FromResult("this kind of realm can only be watched");
 }
 
-// One realm in settings.json "Realms": a server running RebootyMcRealmface (Kind "ftp") or any Valheim server's Steam query port
-// (Kind "a2s"). Passwords are kept with Windows' own per-user protection (DPAPI): type one in "Password" and the app moves it
+// One realm in settings.json "Realms": a server running RebootyMcRealmface, read over FTP (Kind "ftp") or from a folder this PC can
+// open (Kind "lan"), or any Valheim server's Steam query port (Kind "a2s"). Passwords are kept with Windows' own per-user protection (DPAPI): type one in "Password" and the app moves it
 // into "PasswordProtected" and clears the plain text the next time it starts.
 sealed class RealmSetting
 {
     public string Kind { get; set; } = "ftp";
     public string Name { get; set; } = "";
-    public string Address { get; set; } = "";       // ftp: host or host:port; a2s: host:queryport (game port + 1)
+    public string Address { get; set; } = "";       // ftp: host or host:port; a2s: host:queryport (game port + 1); lan: the server's folder
     public string User { get; set; } = "";
     public string Password { get; set; } = "";
     public string PasswordProtected { get; set; } = "";
@@ -80,7 +82,6 @@ sealed class FtpSource : ISource
 
     async Task Loop()
     {
-        string last = "";
         while (!_stop.IsCancellationRequested)
         {
             try
@@ -89,13 +90,12 @@ sealed class FtpSource : ISource
                 if (json.Length > 256 * 1024) throw new InvalidDataException("the status file is too big to be real");
                 if (!json.TrimStart().StartsWith('{')) throw new InvalidDataException("the status file is not JSON");
                 // the mod writes "at" every beat; a file that has stopped changing means the server is down or the mod is off
-                string stamp = StampOf(json);
+                string stamp = RebootyStatus.StampOf(json);
                 if (stamp.Length > 0 && DateTime.TryParse(stamp, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at)
                     && (DateTime.UtcNow - at.ToUniversalTime()).TotalSeconds > Math.Max(120, _beat * 6))
-                    Lost?.Invoke(Key, $"{Label}: the status file is {(DateTime.UtcNow - at.ToUniversalTime()).TotalMinutes:0} min old (server down?)");
+                    Lost?.Invoke(Key, $"{Label}: {RebootyStatus.Silent(json, (DateTime.UtcNow - at.ToUniversalTime()).TotalMinutes)}");
                 else
-                    Word?.Invoke(Key, Named(json));
-                last = json;
+                    Word?.Invoke(Key, RebootyStatus.Named(json, _r.Name));
             }
             catch (Exception e) when (e is WebException or IOException or InvalidDataException or UriFormatException or NotSupportedException)
             {
@@ -103,25 +103,6 @@ sealed class FtpSource : ISource
             }
             try { await Task.Delay(_beat * 1000, _stop.Token); } catch (OperationCanceledException) { }
         }
-    }
-
-    // a Name in settings wins over the server's own name
-    string Named(string json)
-    {
-        if (_r.Name.Length == 0) return json;
-        try
-        {
-            var node = System.Text.Json.Nodes.JsonNode.Parse(json);
-            if (node?["servers"] is System.Text.Json.Nodes.JsonArray a && a.Count == 1 && a[0] is System.Text.Json.Nodes.JsonObject o) o["name"] = _r.Name;
-            return node?.ToJsonString() ?? json;
-        }
-        catch (JsonException) { return json; }
-    }
-
-    static string StampOf(string json)
-    {
-        try { using var d = JsonDocument.Parse(json); return d.RootElement.TryGetProperty("at", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : ""; }
-        catch (JsonException) { return ""; }
     }
 
     Uri Url(string path)
@@ -173,6 +154,7 @@ sealed class FtpSource : ISource
     // the mod reads these two files (RebootyMcRealmface Restarter.RequestFile / CancelFile) and decides; it warns players itself
     public Task<string> RequestRestart(int minutes) => Upload("restart-request.txt", minutes.ToString(CultureInfo.InvariantCulture));
     public Task<string> CancelRestart() => Upload("restart-cancel.txt", "cancel");
+    public Task<string> Drop(string file, string body) => Upload(file, body);
 
     static string Short(Exception e)
     {
@@ -181,6 +163,135 @@ sealed class FtpSource : ISource
     }
 }
 #pragma warning restore SYSLIB0014
+
+// ---- RebootyMcRealmface's status file, read from a folder this PC can open (a mapped drive, a network share, a local path) ----
+// For servers on your own network (owner, 2026-12-09: "should be able to read the mods over lan, gotta think like most server admins, the
+// broad ssh approach doesnt test the mod end"; "all 3 servers are already on a shared network drive"). Address = the server's own folder
+// (Z:\MyServer or \\nas\share\MyServer); Path = the status file under it, the same default as FTP. Windows' own login to the drive is used:
+// Watchy keeps no password for it. A restart is asked for exactly as over FTP: restart-request.txt beside the status file.
+sealed class LanSource : ISource
+{
+    readonly RealmSetting _r;
+    readonly int _beat;
+    readonly CancellationTokenSource _stop = new();
+    public event Action<string, string>? Word, Lost;
+
+    public LanSource(RealmSetting r, int beatSec) { _r = r; _beat = Math.Max(10, beatSec); }
+    public string Key => "lan:" + StatusPath;
+    public string Label => _r.Name.Length > 0 ? _r.Name : _r.Address;
+    public bool CanRestart => true;
+
+    public void Start() => Task.Run(Loop);
+    public void Stop() => _stop.Cancel();
+
+    /// <summary>The status file: the server folder joined with Path (forward or back slashes, a leading slash ignored).</summary>
+    public string StatusPath => Join(_r.Address, _r.Path);
+
+    public static string Join(string folder, string rel)
+    {
+        string f = folder.Trim().TrimEnd('\\', '/');
+        string r = rel.Trim().Replace('/', '\\').TrimStart('\\');
+        return r.Length == 0 ? f : f + "\\" + r;
+    }
+
+    async Task Loop()
+    {
+        while (!_stop.IsCancellationRequested)
+        {
+            try
+            {
+                string json = await Read(StatusPath);
+                if (!json.TrimStart().StartsWith('{')) throw new InvalidDataException("the status file is not JSON");
+                // the mod writes "at" every beat; a file that has stopped changing means the server is down or the mod is off
+                string stamp = RebootyStatus.StampOf(json);
+                if (stamp.Length > 0 && DateTime.TryParse(stamp, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at)
+                    && (DateTime.UtcNow - at.ToUniversalTime()).TotalSeconds > Math.Max(120, _beat * 6))
+                    Lost?.Invoke(Key, $"{Label}: {RebootyStatus.Silent(json, (DateTime.UtcNow - at.ToUniversalTime()).TotalMinutes)}");
+                else
+                    Word?.Invoke(Key, RebootyStatus.Named(json, _r.Name));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
+            {
+                Lost?.Invoke(Key, $"{Label}: {Why(e)}");
+            }
+            try { await Task.Delay(_beat * 1000, _stop.Token); } catch (OperationCanceledException) { }
+        }
+    }
+
+    // the mod rewrites the file every beat: open it so that its write never fails because of us, and read at most 256 KiB
+    public static async Task<string> Read(string path)
+    {
+        using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, useAsync: true);
+        if (f.Length > 256 * 1024) throw new InvalidDataException("the status file is too big to be real");
+        using var r = new StreamReader(f, Encoding.UTF8);
+        return await r.ReadToEndAsync();
+    }
+
+    async Task<string> Write(string name, string body)
+    {
+        try
+        {
+            string dir = System.IO.Path.GetDirectoryName(StatusPath) ?? throw new IOException("no folder for the status file");
+            await File.WriteAllTextAsync(System.IO.Path.Combine(dir, name), body, new UTF8Encoding(false));
+            return "";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return Why(e); }
+    }
+
+    // the mod reads these two files (RebootyMcRealmface Restarter.RequestFile / CancelFile) and decides; it warns players itself
+    public Task<string> RequestRestart(int minutes) => Write("restart-request.txt", minutes.ToString(CultureInfo.InvariantCulture));
+    public Task<string> CancelRestart() => Write("restart-cancel.txt", "cancel");
+    public Task<string> Drop(string file, string body) => Write(file, body);
+
+    static string Why(Exception e)
+    {
+        string m = e switch
+        {
+            UnauthorizedAccessException => "Windows has no access to that folder: open it once in File Explorer (and tick \"Remember my credentials\")",
+            FileNotFoundException => "no status file there yet: is RebootyMcRealmface installed and the server running?",
+            DirectoryNotFoundException => "that folder is not there (check the address and the status file path)",
+            _ => e.Message,
+        };
+        return m.Length > 140 ? m[..140] : m;
+    }
+}
+
+// What the FTP and folder sources share about the mod's status file.
+static class RebootyStatus
+{
+    // why a status file has stopped changing: the last thing the mod wrote says whether it was a shutdown somebody asked for
+    public static string Silent(string json, double minutes)
+    {
+        try
+        {
+            using var d = JsonDocument.Parse(json);
+            var s = d.RootElement.GetProperty("servers")[0];
+            if (s.GetProperty("state").GetString() == "deactivating" && s.TryGetProperty("plan", out var p) && p.GetString() == "shutdown")
+                return $"shut down on request {minutes:0} min ago. Start it on its own machine or in the host's panel";
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException) { }
+        return $"the status file is {minutes:0} min old (server down?)";
+    }
+
+    public static string StampOf(string json)
+    {
+        try { using var d = JsonDocument.Parse(json); return d.RootElement.TryGetProperty("at", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : ""; }
+        catch (JsonException) { return ""; }
+    }
+
+    // a Name in settings wins over the server's own name
+    public static string Named(string json, string name)
+    {
+        if (name.Length == 0) return json;
+        try
+        {
+            var node = System.Text.Json.Nodes.JsonNode.Parse(json);
+            if (node?["servers"] is System.Text.Json.Nodes.JsonArray a && a.Count == 1 && a[0] is System.Text.Json.Nodes.JsonObject o) o["name"] = name;
+            return node?.ToJsonString() ?? json;
+        }
+        catch (JsonException) { return json; }
+    }
+}
 
 // ---- any Valheim server's Steam query port (A2S): up or not, players, and RebootyMcRealmface's rules if it has them ----
 

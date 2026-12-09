@@ -14,8 +14,9 @@ Its companion server mod, **RebootyMcRealmface**, covers rented servers (G-Porta
   - **Live now:** uptime, memory and peak memory, read at that moment.
   - **Restart rule:** the limits, on a separate line in its own colour. The bars fill toward the rule; they are not the data.
   - **The machine's own memory,** live, for a self-hosted machine.
-- **Several realms from several places:** your own machine over SSH, rented servers that run RebootyMcRealmface (over FTP), and any Valheim server's Steam query port.
+- **Several realms from several places:** your own machine over SSH, servers that run RebootyMcRealmface (rented ones over FTP, your own from a folder on your network), and any Valheim server's Steam query port.
 - **Restart from the widget:** right-click a RebootyMcRealmface realm. You can restart in 10 minutes or in 1 minute (players are warned in game), restart now, or call off a planned restart. The server decides and warns its players itself.
+- **Manage each realm** (the **Manage** button on its card; RebootyMcRealmface 0.2.0): change its restart rules, give it a Discord webhook, reboot it or shut it down. The server checks every value itself, and the window shows what the server answered. Reboot and Shut down ask "Are you sure?" first, with the realm's name and who is on it; a shutdown also wants the name typed. Watchy cannot start a stopped server.
 - **Click a card** to see who is online and on which platform.
 - **Windows notifications:**
   - a realm will restart soon: its hall is empty and the countdown has started
@@ -42,6 +43,17 @@ Its companion server mod, **RebootyMcRealmface**, covers rented servers (G-Porta
 Add, edit and remove realms in the Realms window (right-click, **Realms**):
 
 <img src="docs/shots/app-05-realms-window.png" alt="The Realms window: a list with an SSH machine, an FTP realm and a Steam query realm, Add, Edit and Remove buttons, and the form for one realm" width="560">
+
+Change one realm's rules, reboot it or shut it down (the **Manage** button on its card, RebootyMcRealmface 0.2.0):
+
+<table>
+<tr>
+<td width="50%"><img src="docs/shots/app-09-manage-window.png" alt="The Manage window for one realm: its restart rules, its Discord webhook, and the Reboot and Shut down buttons"><br><em>One realm's rules, as its server reports them.</em></td>
+<td width="50%"><img src="docs/shots/app-10-shutdown-question.png" alt="The shut down question, with the realm's name to type before the button works"><br><em>Are you sure? A shutdown wants the name typed.</em></td>
+</tr>
+</table>
+
+<img src="docs/shots/app-11-card-manage.png" alt="A realm's card with its Manage button" width="420">
 
 Windows notifications before, during and after a restart:
 
@@ -97,6 +109,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 On the first run the **Realms** window opens (or right-click the widget or the tray icon and choose **Realms**). Press **Add** for each server:
 
 - **FTP**: a rented server running RebootyMcRealmface (G-Portal and the like): the host's FTP address, user and password.
+- **Folder**: a server on your own network running RebootyMcRealmface: its folder as this PC opens it, such as `Z:\MyServer` or `\\nas\share\MyServer`. Windows' own login to it is used.
 - **Steam query**: any Steam-only Valheim server: its address and query port (the game port + 1). Crossplay servers answer no Steam query.
 - **SSH**: your own Linux machine running the servers: `user@address`, with an SSH key this PC can use.
 
@@ -127,7 +140,7 @@ These are in `%APPDATA%\WatchyMcRealmface\settings.json`:
 | `BeatSec` | seconds between status lines, 5 to 300 (default 15) |
 | `Topmost` | keep the widget above other windows |
 | `Notify` | Windows notifications for restarts |
-| `Realms` | extra realms: a list of `{ "Kind": "ftp", "Name", "Address": "host:21", "User", "Password", "Path", "Tls" }` or `{ "Kind": "a2s", "Name", "Address": "host:queryport" }`. A typed `Password` is moved under Windows' own per-user protection (DPAPI) the next time the app starts. |
+| `Realms` | extra realms: a list of `{ "Kind": "ftp", "Name", "Address": "host:21", "User", "Password", "Path", "Tls" }`, `{ "Kind": "lan", "Name", "Address": "Z:\\MyServer", "Path" }` or `{ "Kind": "a2s", "Name", "Address": "host:queryport" }`. A typed `Password` is moved under Windows' own per-user protection (DPAPI) the next time the app starts. |
 | `Left`, `Top` | where the widget sits (saved when you drag it) |
 
 ### Command line
