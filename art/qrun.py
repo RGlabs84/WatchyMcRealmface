@@ -10,7 +10,7 @@ Exit 0 all drawn, 1 a picture failed, 5 nothing to do.
 """
 import json, os, shutil, sys, time
 
-ART = r"C:\Users\rglmo\WubarrkCODING\artgen-local\ninefall"
+ART = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "artgen-local", "ninefall"))   # beside this repo
 sys.path.insert(0, ART)
 import artq      # noqa: E402  (paths and log)
 import artq_tw   # noqa: E402  (draw_refs: the sd-cli call, one picture per process)

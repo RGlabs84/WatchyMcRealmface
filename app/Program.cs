@@ -10,7 +10,7 @@ using System.Windows.Media;
 
 namespace WatchyMcRealmface;
 
-// Watchy McRealmface: a small always-there window for the Valheim servers on TheWall.
+// Watchy McRealmface: a small always-there window for your Valheim servers.
 //   WatchyMcRealmface.exe                       the widget (one copy at a time)
 //   WatchyMcRealmface.exe --demo                made-up data, no ssh (to look at it anywhere)
 //   WatchyMcRealmface.exe --snapshot out.png    draw the demo to a picture and stop (the build's own look check)
@@ -25,6 +25,17 @@ static class Program
         bool demo = Array.IndexOf(args, "--demo") >= 0, tray = Array.IndexOf(args, "--tray") >= 0;
         int test = Array.IndexOf(args, "--selftest");
         if (test >= 0 && test + 1 < args.Length) return Herald.SelfTest(args[test + 1]);
+        int rs = Array.IndexOf(args, "--realms-snapshot");   // draws the Realms window with made-up realms to a PNG (the look check)
+        if (rs >= 0 && rs + 1 < args.Length)
+        {
+            RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+            _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var sample = new Settings { Host = "watcher@192.0.2.10" };
+            sample.Realms.Add(new RealmSetting { Kind = "ftp", Name = "Ironvale", Address = "ftp.example.net:21", User = "ironvale", PasswordProtected = "x" });
+            sample.Realms.Add(new RealmSetting { Kind = "a2s", Name = "Frostmere", Address = "203.0.113.5:2457" });
+            RealmsWindow.Snapshot(sample, args[rs + 1]);
+            return 0;
+        }
         int check = Array.IndexOf(args, "--check-sources");   // a test switch: see SourceCheck.cs
         if (check >= 0 && check + 2 < args.Length) return SourceCheck.Run(args, check);
         int snap = Array.IndexOf(args, "--snapshot");

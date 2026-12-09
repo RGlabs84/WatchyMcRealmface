@@ -10,7 +10,7 @@ show the take at 64, 32 and 16 px, the sizes Windows really draws them.
 import csv, json, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = r"C:\Users\rglmo\WubarrkCODING\ValheimMods\Ninefall\art\concepts\batch1\review\index.html"
+TEMPLATE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ValheimMods", "Ninefall", "art", "concepts", "batch1", "review", "index.html"))   # the Ninefall template beside this repo
 SEEDS = (11, 23, 37)
 NAMES = {  # subject: (name, what it is for)
     "a-app-icon": ("App and tray icon", "Watchy McRealmface: the exe, the desktop shortcut and the tray (redrawn small and coloured by state)"),

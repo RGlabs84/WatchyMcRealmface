@@ -108,7 +108,8 @@ public partial class MainWindow : Window
         }
         if (_sources.Count == 0)
         {
-            ShowLost("No server set yet: right-click, Open the settings file, and fill in Host (SSH) or Realms (FTP or Steam query)");
+            ShowLost("No realm yet: right-click and choose Realms to add your server");
+            if (!_askedForRealms) { _askedForRealms = true; Dispatcher.BeginInvoke(new Action(FirstRealms), System.Windows.Threading.DispatcherPriority.ApplicationIdle); }
             return;
         }
         foreach (var src in _sources)
@@ -342,23 +343,23 @@ public partial class MainWindow : Window
             host = new { memTotalGB = 30.0, memAvailGB = 9.4, cpus = 12 },
             servers = new object[]
             {
-                new { name = "New Dawn", state = "active", verdict = "not due", upH = up, memGB = 6.4, memPeakGB = 7.1, players = 2,
+                new { name = "Ironvale", state = "active", verdict = "not due", upH = up, memGB = 6.4, memPeakGB = 7.1, players = 2,
                       who = new[] { new { name = "Thorium", platform = "PC" }, new { name = "Ragnhild", platform = "Xbox" } } },
-                new { name = "Scoop of Vanilla", state = "active", verdict = $"due (up 12.6 h), empty for {quiet} of 30 min",
+                new { name = "Frostmere", state = "active", verdict = $"due (up 12.6 h), empty for {quiet} of 30 min",
                       upH = 12.6, memGB = 1.4, players = 0, who = Array.Empty<object>() },
-                BloodFuryDemo(t),
+                EmberfallDemo(t),
             },
         });
     }
 
-    // Blood Fury's demo life, 90 seconds round: counting down, stopping, starting, a fresh run.
-    static object BloodFuryDemo(double t)
+    // Emberfall's demo life, 90 seconds round: counting down, stopping, starting, a fresh run.
+    static object EmberfallDemo(double t)
     {
         double c = t % 90;
-        if (c < 30) return new { name = "Blood Fury", state = "active", verdict = $"due (up 12.4 h), empty for {26 + (int)(c / 10)} of 30 min", upH = 12.4, memGB = 4.1, players = 0, who = Array.Empty<object>() };
-        if (c < 40) return new { name = "Blood Fury", state = "deactivating", verdict = "due (up 12.5 h), empty for 30 of 30 min" };
-        if (c < 45) return new { name = "Blood Fury", state = "activating", verdict = "" };
-        return new { name = "Blood Fury", state = "active", verdict = "not due: up 0.0 h of 12 h, using 1.2 GB of 12 GB", upH = (c - 45) / 3600, memGB = 1.2, players = 0, who = Array.Empty<object>() };
+        if (c < 30) return new { name = "Emberfall", state = "active", verdict = $"due (up 12.4 h), empty for {26 + (int)(c / 10)} of 30 min", upH = 12.4, memGB = 4.1, players = 0, who = Array.Empty<object>() };
+        if (c < 40) return new { name = "Emberfall", state = "deactivating", verdict = "due (up 12.5 h), empty for 30 of 30 min" };
+        if (c < 45) return new { name = "Emberfall", state = "activating", verdict = "" };
+        return new { name = "Emberfall", state = "active", verdict = "not due: up 0.0 h of 12 h, using 1.2 GB of 12 GB", upH = (c - 45) / 3600, memGB = 1.2, players = 0, who = Array.Empty<object>() };
     }
 
     // ---- the window ----------------------------------------------------------------------------------------------
@@ -506,6 +507,24 @@ public partial class MainWindow : Window
         _set.Save();
     }
 
+    bool _askedForRealms;
+
+    // First start with nothing to watch: open the Realms window if the widget is on screen, else say so from the tray.
+    void FirstRealms()
+    {
+        if (IsVisible) OpenRealms();
+        else _tray?.ShowBalloonTip(10000, "Watchy McRealmface", "No realm yet. Right-click this icon and choose Realms to add your server.", WF.ToolTipIcon.Info);
+    }
+
+    // The Realms window: add, edit and remove realms (RealmsWindow.cs). Saving reconnects at once.
+    void OpenRealms()
+    {
+        var w = new RealmsWindow(_set) { Topmost = true };
+        if (IsVisible) w.Owner = this;
+        w.ShowDialog();
+        if (w.Saved) Reconnect();
+    }
+
     static void OpenSettings()
     {
         // by full path, for the same reason as ssh.exe (see Feed.cs)
@@ -537,6 +556,7 @@ public partial class MainWindow : Window
         }
         menu.Items.Add(backdrop);
         Item("Reconnect now", Reconnect);
+        Item("Realms (add, edit, remove)", OpenRealms);
         Item("Open the settings file", OpenSettings);
         menu.Items.Add(new Separator());
         Item("Exit", Leave);
@@ -562,6 +582,7 @@ public partial class MainWindow : Window
         foreach (var (key, name) in Backdrops) pack.DropDownItems.Add(new WF.ToolStripMenuItem(name, null, (_, _) => ChooseBackdrop(key)) { Tag = key });
         menu.Items.Add(pack);
         menu.Items.Add("Reconnect now", null, (_, _) => Reconnect());
+        menu.Items.Add("Realms (add, edit, remove)", null, (_, _) => { Show(); Activate(); OpenRealms(); });
         menu.Items.Add("Open the settings file", null, (_, _) => OpenSettings());
         menu.Items.Add(new WF.ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => Leave());

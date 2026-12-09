@@ -8,7 +8,7 @@ Run ONLY through the RAM gate (the image server takes most of the machine):
 """
 import csv, json, os, sys, time
 
-ART = r"C:\Users\rglmo\WubarrkCODING\artgen-local\ninefall"
+ART = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "artgen-local", "ninefall"))   # beside this repo
 sys.path.insert(0, ART)
 import artq  # noqa: E402
 

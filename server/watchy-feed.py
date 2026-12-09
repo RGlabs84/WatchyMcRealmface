@@ -212,12 +212,12 @@ def demo_snapshot():
     return {"at": now_iso(), "beatSec": BEAT_SEC, "watcherAgeSec": int(t % 60), "limits": {"upH": 12, "memGB": 12, "idleMin": 30},
             "host": {"memTotalGB": 30.0, "memAvailGB": 9.4, "cpus": 12},
             "servers": [
-                {"name": "New Dawn", "state": "active", "verdict": f"not due: up {up:.1f} h of 12 h, using 6.4 GB of 12 GB",
+                {"name": "Ironvale", "state": "active", "verdict": f"not due: up {up:.1f} h of 12 h, using 6.4 GB of 12 GB",
                  "upH": round(up, 2), "memGB": 6.4, "memPeakGB": 7.1, "players": 2, "countAgeMin": 4,
                  **({"who": [{"name": "Thorium", "platform": "PC"}, {"name": "Ragnhild", "platform": "Xbox"}]} if NAMES else {})},
-                {"name": "Scoop of Vanilla", "state": "active", "verdict": f"due (up 12.6 h), empty for {quiet} of 30 min",
+                {"name": "Frostmere", "state": "active", "verdict": f"due (up 12.6 h), empty for {quiet} of 30 min",
                  "upH": 12.6, "memGB": 1.4, "players": 0, "countAgeMin": 9, **({"who": []} if NAMES else {})},
-                {"name": "Blood Fury", "state": "inactive", "verdict": "not running (inactive): left alone"},
+                {"name": "Emberfall", "state": "inactive", "verdict": "not running (inactive): left alone"},
             ]}
 
 

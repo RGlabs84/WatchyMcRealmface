@@ -7,7 +7,7 @@ Description=Valheim watch widget (read-only status page, port 8793)
 # The page has no login. It listens on this machine only until BIND names the LAN or WireGuard address to share it on
 # (never a public one). ALLOW_HOSTS lists any names it may be opened by; an IP address always works.
 #Environment=BIND=192.168.1.10
-#Environment=ALLOW_HOSTS=archserver
+#Environment=ALLOW_HOSTS=myserver
 ExecStart=/usr/bin/python3 -I %h/watchy-feed/watchy-feed.py
 Restart=on-failure
 RestartSec=10

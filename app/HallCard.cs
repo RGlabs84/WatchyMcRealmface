@@ -134,9 +134,9 @@ sealed class HallCard : Border
     // a rune per hall, drawn as lines: day for the dawn, ice for the vanilla, Tyr for the fury, warding for any other
     static readonly (Regex rx, string lines, string tip)[] Runes =
     {
-        (new Regex("dawn", RegexOptions.IgnoreCase), "M6,5 V19 L18,5 V19 Z", "Dagaz, the rune of day"),
-        (new Regex("vanilla|ice|snow", RegexOptions.IgnoreCase), "M12,4 V20", "Isa, the rune of ice"),
-        (new Regex("fury|blood|war", RegexOptions.IgnoreCase), "M12,20 V4 M6,10 L12,4 L18,10", "Tiwaz, the rune of Tyr"),
+        (new Regex("dawn|day|iron", RegexOptions.IgnoreCase), "M6,5 V19 L18,5 V19 Z", "Dagaz, the rune of day"),
+        (new Regex("vanilla|ice|snow|frost", RegexOptions.IgnoreCase), "M12,4 V20", "Isa, the rune of ice"),
+        (new Regex("fury|blood|war|ember", RegexOptions.IgnoreCase), "M12,20 V4 M6,10 L12,4 L18,10", "Tiwaz, the rune of Tyr"),
         (new Regex("."), "M12,20 V4 M12,12 L6,5 M12,12 L18,5", "Algiz, the rune of warding"),
     };
 

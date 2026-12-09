@@ -69,7 +69,13 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 3. turns on start with Windows (hidden in the tray);
 4. starts the app.
 
-On the first run, right-click the widget or the tray icon, choose **Open the settings file**, and set `Host` to your server's SSH target (`user@address`, or a host name from your SSH config). Then choose **Reconnect now**.
+On the first run the **Realms** window opens (or right-click the widget or the tray icon and choose **Realms**). Press **Add** for each server:
+
+- **FTP**: a rented server running RebootyMcRealmface (G-Portal and the like): the host's FTP address, user and password.
+- **Steam query**: any Steam-only Valheim server: its address and query port (the game port + 1). Crossplay servers answer no Steam query.
+- **SSH**: your own Linux machine running the servers: `user@address`, with an SSH key this PC can use.
+
+Press **Save** and the widget reconnects. **Edit** and **Remove** change the list later.
 
 `uninstall.ps1` removes everything except your settings.
 
@@ -78,6 +84,7 @@ On the first run, right-click the widget or the tray icon, choose **Open the set
 Right-click the widget or the tray icon:
 
 - Hide to the tray / Show
+- Realms (add, edit, remove)
 - Always on top
 - Start with Windows (in the tray)
 - Restart notifications

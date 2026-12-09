@@ -130,7 +130,7 @@ sealed class Feed : ISource
 
     async Task<string> RunOnce(Action gotWord)
     {
-        if (_host.Length == 0) return "No server set yet: right-click, Open the settings file, and fill in Host (user@address)";
+        if (_host.Length == 0) return "No SSH machine set: right-click and choose Realms";
         if (!Settings.HostOk(_host)) return "the host in the settings file is not a plain name or address";
         string? ssh = FindSsh();
         if (ssh == null) return "ssh.exe was not found (Windows' OpenSSH client is not installed)";
