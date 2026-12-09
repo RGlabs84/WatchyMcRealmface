@@ -33,6 +33,10 @@ Its companion server mod, **RebootyMcRealmface**, covers rented servers (G-Porta
 <td width="50%"><img src="docs/shots/app-01-players-online.png" alt="Three realm cards: Ironvale open with two players listed, live uptime and memory bars, and the restart rule under them"><br><em>Who is in each hall, with live uptime and memory.</em></td>
 <td width="50%"><img src="docs/shots/app-02-restart-countdown.png" alt="Frostmere and Emberfall marked restart due, empty, counting down to the restart"><br><em>Restart due: the hall is empty, and the countdown runs.</em></td>
 </tr>
+<tr>
+<td width="50%"><img src="docs/shots/app-03-restarting.png" alt="Emberfall's card marked going to rest while its server stops for the restart"><br><em>Restarting: the realm is going to rest.</em></td>
+<td width="50%"><img src="docs/shots/app-04-back-up.png" alt="All three realms standing watch again, Emberfall on a fresh run"><br><em>Back up on a fresh run.</em></td>
+</tr>
 </table>
 
 Windows notifications before, during and after a restart:
